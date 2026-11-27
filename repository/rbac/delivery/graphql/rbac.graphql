@@ -153,17 +153,17 @@ extend type Mutation {
   Create the new RBAC role
   """
   createRole(input: RBACRoleInput!): RBACRolePayload!
-    @hasPermissions(permissions: ["role.create.*"])
+    @hasPermissions(permissions: ["role.create.all"])
 
   """
   Update RBAC role info
   """
   updateRole(id: ID64!, input: RBACRoleInput!): RBACRolePayload!
-    @hasPermissions(permissions: ["role.update.*"])
+    @hasPermissions(permissions: ["role.update.all"])
 
   """
   Delete RBAC role
   """
   deleteRole(id: ID64!, msg: String = null): RBACRolePayload!
-    @hasPermissions(permissions: ["role.delete.*"])
+    @hasPermissions(permissions: ["role.delete.all"])
 }
