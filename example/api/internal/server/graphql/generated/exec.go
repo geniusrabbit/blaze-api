@@ -110,6 +110,7 @@ type ComplexityRoot struct {
 	}
 
 	AuthSession struct {
+		AccessToken           func(childComplexity int) int
 		AccessTokenExpiresAt  func(childComplexity int) int
 		Active                func(childComplexity int) int
 		ClientID              func(childComplexity int) int
@@ -748,6 +749,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AuthClientPayload.ClientMutationID(childComplexity), true
 
+	case "AuthSession.accessToken":
+		if e.ComplexityRoot.AuthSession.AccessToken == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthSession.AccessToken(childComplexity), true
 	case "AuthSession.accessTokenExpiresAt":
 		if e.ComplexityRoot.AuthSession.AccessTokenExpiresAt == nil {
 			break
@@ -2520,7 +2527,7 @@ directive @cacheData(
   ttl: Int!
   key: String
   fields: [String!]
-) on FIELD_DEFINITION | FIELD
+) on FIELD_DEFINITION
 
 # Validation directives
 
@@ -2610,7 +2617,7 @@ input Page {
   offset: Int
 
   """
-  Page number to start at (0-based), defaults to 0 (0, 1, 2, etc.)
+  Page number to start at (1-based), defaults to 1 (1, 2, 3, etc.)
   """
   startPage: Int
 
@@ -3225,7 +3232,7 @@ extend type Mutation {
 `, BuiltIn: false},
 	{Name: "../../../../../../repository/authclient/delivery/graphql/auth_session.graphql", Input: `"""
 AuthSession is an OAuth2 session stored for an external client.
-Raw access and refresh tokens are never exposed.
+Refresh tokens are never exposed.
 """
 type AuthSession {
   ID: ID64!
@@ -3238,6 +3245,7 @@ type AuthSession {
   grantedScope: [String!]
   requestedAudience: [String!]
   grantedAudience: [String!]
+  accessToken: String!
   accessTokenExpiresAt: Time!
   refreshTokenExpiresAt: Time!
   createdAt: Time!
@@ -3408,6 +3416,10 @@ extend type Mutation {
   Generate a new DirectAccessToken
   """
   generateDirectAccessToken(
+    """
+    Kept for compatibility: only null or the session user's ID is accepted.
+    The token always belongs to the session user.
+    """
     userID: ID64 = null
     description: String! = ""
     expiresAt: Time = null
@@ -3819,19 +3831,19 @@ extend type Mutation {
   Create the new RBAC role
   """
   createRole(input: RBACRoleInput!): RBACRolePayload!
-    @hasPermissions(permissions: ["role.create.*"])
+    @hasPermissions(permissions: ["role.create.all"])
 
   """
   Update RBAC role info
   """
   updateRole(id: ID64!, input: RBACRoleInput!): RBACRolePayload!
-    @hasPermissions(permissions: ["role.update.*"])
+    @hasPermissions(permissions: ["role.update.all"])
 
   """
   Delete RBAC role
   """
   deleteRole(id: ID64!, msg: String = null): RBACRolePayload!
-    @hasPermissions(permissions: ["role.delete.*"])
+    @hasPermissions(permissions: ["role.delete.all"])
 }
 `, BuiltIn: false},
 	{Name: "../../../../../../repository/socialaccount/delivery/graphql/account_social.graphql", Input: `type SocialAccountSession {
@@ -3842,8 +3854,8 @@ extend type Mutation {
   socialAccountID: ID64!
 
   tokenType: String!
-  accessToken: String!
-  refreshToken: String!
+  accessToken: String! @deprecated(reason: "Provider tokens are not exposed; always empty")
+  refreshToken: String! @deprecated(reason: "Provider tokens are not exposed; always empty")
   scope: [String!]
 
   createdAt: Time!
@@ -4609,6 +4621,8 @@ func (ec *executionContext) childFields_AuthSession(ctx context.Context, field g
 		return ec.fieldContext_AuthSession_requestedAudience(ctx, field)
 	case "grantedAudience":
 		return ec.fieldContext_AuthSession_grantedAudience(ctx, field)
+	case "accessToken":
+		return ec.fieldContext_AuthSession_accessToken(ctx, field)
 	case "accessTokenExpiresAt":
 		return ec.fieldContext_AuthSession_accessTokenExpiresAt(ctx, field)
 	case "refreshTokenExpiresAt":
@@ -5182,20 +5196,6 @@ func (ec *executionContext) _fieldMiddleware(ctx context.Context, obj any, next 
 					return nil, errors.New("directive auth is not implemented")
 				}
 				return ec.Directives.Auth(ctx, obj, n)
-			}
-		case "cacheData":
-			rawArgs := d.ArgumentMap(ec.Variables)
-			args, err := ec.dir_cacheData_args(ctx, rawArgs)
-			if err != nil {
-				ec.Error(ctx, err)
-				return nil
-			}
-			n := next
-			next = func(ctx context.Context) (any, error) {
-				if ec.Directives.CacheData == nil {
-					return nil, errors.New("directive cacheData is not implemented")
-				}
-				return ec.Directives.CacheData(ctx, obj, n, args["ttl"].(int), args["key"].(*string), args["fields"].([]string))
 			}
 		case "hasPermissions":
 			rawArgs := d.ArgumentMap(ec.Variables)
@@ -7995,6 +7995,31 @@ func (ec *executionContext) fieldContext_AuthSession_grantedAudience(_ context.C
 	return graphql.NewScalarFieldContext("AuthSession", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _AuthSession_accessToken(ctx context.Context, field graphql.CollectedField, obj *models.AuthSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthSession_accessToken(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AccessToken, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthSession_accessToken(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthSession", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _AuthSession_accessTokenExpiresAt(ctx context.Context, field graphql.CollectedField, obj *models.AuthSession) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -10163,7 +10188,7 @@ func (ec *executionContext) _Mutation_createRole(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permissions, err := ec.unmarshalNString2ᚕstringᚄ(ctx, []any{"role.create.*"})
+				permissions, err := ec.unmarshalNString2ᚕstringᚄ(ctx, []any{"role.create.all"})
 				if err != nil {
 					var zeroVal *models.RBACRolePayload
 					return zeroVal, err
@@ -10225,7 +10250,7 @@ func (ec *executionContext) _Mutation_updateRole(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permissions, err := ec.unmarshalNString2ᚕstringᚄ(ctx, []any{"role.update.*"})
+				permissions, err := ec.unmarshalNString2ᚕstringᚄ(ctx, []any{"role.update.all"})
 				if err != nil {
 					var zeroVal *models.RBACRolePayload
 					return zeroVal, err
@@ -10287,7 +10312,7 @@ func (ec *executionContext) _Mutation_deleteRole(ctx context.Context, field grap
 			directive0 := next
 
 			directive1 := func(ctx context.Context) (any, error) {
-				permissions, err := ec.unmarshalNString2ᚕstringᚄ(ctx, []any{"role.delete.*"})
+				permissions, err := ec.unmarshalNString2ᚕstringᚄ(ctx, []any{"role.delete.all"})
 				if err != nil {
 					var zeroVal *models.RBACRolePayload
 					return zeroVal, err
@@ -19282,6 +19307,11 @@ func (ec *executionContext) _AuthSession(ctx context.Context, sel ast.SelectionS
 		case "grantedAudience":
 			out.Values[i] = ec._AuthSession_grantedAudience(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "accessToken":
+			out.Values[i] = ec._AuthSession_accessToken(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "accessTokenExpiresAt":
