@@ -10,6 +10,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/demdxx/gocast/v2"
 
+	"github.com/geniusrabbit/blaze-api/pkg/acl"
 	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/pkg/permissions"
 	"github.com/geniusrabbit/blaze-api/repository/account"
@@ -42,10 +43,16 @@ func HasPermissions[T user.Model, A account.Model](ctx context.Context, obj any,
 	if len(perms) < 1 {
 		return nil, errAccessForbidden
 	}
+	if acl.RefusedToKeySession(ctx, nil, perms...) {
+		return nil, session.ErrDirectTokenSessionForbidden
+	}
 
 	for _, perm := range perms {
 		objName, obj := objectByPermissionName(pm, perm)
 		newObj := ownedObject(ctx, obj, user, accountObj, objName)
+		if acl.RefusedToReadOnlyCredential(ctx, newObj, perm) {
+			return nil, NewAPIKeyScopeError()
+		}
 		if !accountObj.CheckPermissions(ctx, newObj, perm) {
 			if user.IsAnonymous() {
 				return nil, errAuthorizationRequired
