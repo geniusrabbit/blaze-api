@@ -2,70 +2,116 @@ package directives
 
 import (
 	"context"
-	"encoding/gob"
 	"errors"
-	"fmt"
 	"reflect"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/demdxx/gocast/v2"
+	"github.com/hashicorp/golang-lru/v2/expirable"
+	"github.com/vektah/gqlparser/v2/ast"
 	"go.uber.org/zap"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/geniusrabbit/blaze-api/pkg/cache"
 	"github.com/geniusrabbit/blaze-api/pkg/context/ctxlogger"
-	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/server/graphql/context/gqlapicache"
-	"github.com/geniusrabbit/blaze-api/server/graphql/types"
 )
 
-// cacheKeyPrefix versions the cache entries; entries of older formats are ignored.
-const cacheKeyPrefix = "gqlcache:v2:"
+const (
+	// DefaultCacheDataL1Size is the default number of values kept in process.
+	DefaultCacheDataL1Size = 10_000
+	// DefaultCacheDataL1MaxTTL is the default longest time a value stays in process.
+	DefaultCacheDataL1MaxTTL = time.Hour
+)
 
-// cacheEnvelope is the stored form of a cached value. A CacheEncodable value
-// is kept as Type+Data and decoded into a new value of that type; any other
-// value is gob-encoded as Value.
-type cacheEnvelope struct {
-	Type  string
-	Data  []byte
-	Value any
+// CacheDataOptions configures the @cacheData directive.
+type CacheDataOptions struct {
+	// L1Size is how many values the in-process cache keeps (least recently
+	// used ones are dropped first). 0 means DefaultCacheDataL1Size; a negative
+	// value turns the in-process cache off.
+	L1Size int
+
+	// L1MaxTTL caps how long a value stays in process, whatever the ttl of
+	// the field. 0 means DefaultCacheDataL1MaxTTL.
+	L1MaxTTL time.Duration
+
+	// L2 is a cache shared by the replicas, such as Redis. Values are stored
+	// there as JSON with their Go type name. nil means the client put in the
+	// request context with gqlapicache.WithGqlApiCache, if any.
+	L2 cache.Client
 }
 
-// decodableTypes maps the type names of CacheEncodable values seen by this
-// process to their types, so they can be decoded on a cache hit.
-var decodableTypes sync.Map // map[string]reflect.Type
-
-func init() {
-	gob.Register(&cacheEnvelope{})
-
-	gob.Register(&types.DateTime{})
-	gob.Register(&time.Time{})
-}
-
-var errNotDecodable = errors.New("cache: value implements CacheEncodable but not CacheDecodable")
-
-type CacheEncodable interface {
-	EncodableCacheValue() ([]byte, error)
-}
-
-type CacheDecodable interface {
-	DecodableCacheValue([]byte) error
-}
-
-// CacheData is a GraphQL directive that caches the result of a field/method for a specified time to live (ttl) in seconds.
+// CacheDataDirective implements @cacheData.
 //
-// Cached values are isolated per session user and account, because resolvers
-// filter data by the session permissions. The directive only works when
-// declared in the schema (FIELD_DEFINITION): when a client puts it on a field
-// in a query, it is ignored.
-func CacheData(ctx context.Context, obj any, next graphql.Resolver, ttl int, keyTmp *string, fields []string) (res any, err error) {
-	opCtx := graphql.GetOperationContext(ctx)
-	cacheCli := gqlapicache.GetGqlApiCache(ctx)
+// A value is looked up in the in-process cache (L1) first, which keeps the
+// resolver result as it is, without any encoding; then in the shared cache
+// (L2), if there is one; then the resolver runs. Concurrent requests for the
+// same key wait for one resolver call.
+//
+// Cached values are shared between requests, so resolvers and the fields
+// below them must not change the objects they return.
+type CacheDataDirective struct {
+	l1    *expirable.LRU[string, l1Entry]
+	l2    cache.Client
+	group singleflight.Group
 
-	if cacheCli == nil {
-		ctxlogger.Get(ctx).Warn("No cache client available in context, skipping cache directive")
+	noClientOnce sync.Once
+}
+
+type l1Entry struct {
+	value     any
+	expiresAt time.Time
+}
+
+// NewCacheData returns a @cacheData directive with its own caches.
+func NewCacheData(opts CacheDataOptions) *CacheDataDirective {
+	d := &CacheDataDirective{l2: opts.L2}
+	if opts.L1Size >= 0 {
+		size := opts.L1Size
+		if size == 0 {
+			size = DefaultCacheDataL1Size
+		}
+		maxTTL := opts.L1MaxTTL
+		if maxTTL <= 0 {
+			maxTTL = DefaultCacheDataL1MaxTTL
+		}
+		d.l1 = expirable.NewLRU[string, l1Entry](size, nil, maxTTL)
+	}
+	return d
+}
+
+// defaultCacheData serves the CacheData function: no in-process cache, only
+// the client from the request context, as before NewCacheData.
+var defaultCacheData = NewCacheData(CacheDataOptions{L1Size: -1})
+
+// CacheData is a GraphQL directive that caches the result of a field/method
+// for a specified time to live (ttl) in seconds, in the cache client put in
+// the request context with gqlapicache.WithGqlApiCache. Prefer
+// NewCacheData(...).Directive, which also keeps values in process.
+func CacheData(ctx context.Context, obj any, next graphql.Resolver, ttl int, keyTmp *string, fields []string) (any, error) {
+	return defaultCacheData.Directive(ctx, obj, next, ttl, keyTmp, fields)
+}
+
+// Directive is the @cacheData resolver, for the generated DirectiveRoot.
+//
+// Values are isolated per session user, account and credential scopes,
+// because resolvers filter data by them. The directive only works when
+// declared in the schema (FIELD_DEFINITION) and in queries: it is ignored
+// when a client puts it on a field, and in mutations and subscriptions.
+func (d *CacheDataDirective) Directive(ctx context.Context, obj any, next graphql.Resolver, ttl int, keyTmp *string, fields []string) (any, error) {
+	l2 := d.l2
+	if l2 == nil {
+		l2 = gqlapicache.GetGqlApiCache(ctx)
+	}
+	if d.l1 == nil && l2 == nil {
+		d.noClientOnce.Do(func() {
+			ctxlogger.Get(ctx).Warn("@cacheData has no cache: pass one to NewCacheData or the request context")
+		})
+		return next(ctx)
+	}
+	if ttl <= 0 {
 		return next(ctx)
 	}
 
@@ -74,219 +120,92 @@ func CacheData(ctx context.Context, obj any, next graphql.Resolver, ttl int, key
 		ctxlogger.Get(ctx).Debug("Ignoring @cacheData set in the query")
 		return next(ctx)
 	}
-
-	// Generate a cache key based on the session, operation context, object type, and specified fields
-	cacheKey := sessionCacheKeyPrefix(ctx) + getCacheKey(opCtx, fc, obj, gocast.PtrAsValue(keyTmp, ""), fields)
-
-	// Try to get the cached result
-	if err = cacheGet(ctx, cacheCli, cacheKey, &res); err == nil {
-		ctxlogger.Get(ctx).Debug("Cache hit",
-			zap.String("key", cacheKey),
-			zap.Int("ttl", ttl),
-			zap.Any("type", reflect.TypeOf(res)),
-		)
-		return res, nil
-	} else if !errors.Is(err, cache.ErrEntryNotFound) {
-		ctxlogger.Get(ctx).Warn("Cache miss with error",
-			zap.String("key", cacheKey),
-			zap.Int("ttl", ttl),
-			zap.Error(err),
-			zap.Any("type", reflect.TypeOf(res)),
-		)
+	opCtx := graphql.GetOperationContext(ctx)
+	if opCtx != nil && opCtx.Operation != nil && opCtx.Operation.Operation != ast.Query {
+		return next(ctx)
 	}
 
-	// Call the next resolver in the chain and cache the result
-	if res, err = next(ctx); err == nil {
-		cErr := cacheSet(ctx, cacheCli, cacheKey, res, time.Duration(ttl)*time.Second)
-		if cErr != nil {
-			ctxlogger.Get(ctx).Warn("Failed to set cache",
-				zap.String("key", cacheKey),
-				zap.Int("ttl", ttl),
-				zap.Error(cErr),
-				zap.Any("type", reflect.TypeOf(res)),
-			)
-		} else {
-			ctxlogger.Get(ctx).Debug("Cached result",
-				zap.String("key", cacheKey),
-				zap.Int("ttl", ttl),
-				zap.Any("type", reflect.TypeOf(res)),
-			)
+	key := sessionCacheKeyPrefix(ctx) + fieldCacheKey(fc, opCtx, obj, gocast.PtrAsValue(keyTmp, ""), fields)
+	lifetime := time.Duration(ttl) * time.Second
+	log := ctxlogger.Get(ctx)
+
+	if value, ok := d.getL1(key); ok {
+		log.Debug("Cache hit", zap.String("key", key), zap.String("level", "L1"))
+		return value, nil
+	}
+
+	value, err, _ := d.group.Do(key, func() (any, error) {
+		if l2 != nil {
+			value, err := getL2(ctx, l2, key)
+			if err == nil {
+				log.Debug("Cache hit", zap.String("key", key), zap.String("level", "L2"))
+				// The remaining lifetime isn't known: keep the value in process for the full ttl
+				d.setL1(key, value, lifetime)
+				return value, nil
+			}
+			if !errors.Is(err, cache.ErrEntryNotFound) && !errors.Is(err, errUnknownType) {
+				log.Warn("Cache read failed", zap.String("key", key), zap.Error(err))
+			}
 		}
+
+		value, err := next(ctx)
+		if err != nil {
+			return nil, err
+		}
+		d.setL1(key, value, lifetime)
+		if l2 != nil {
+			if err := setL2(ctx, l2, key, value, lifetime); err != nil {
+				log.Warn("Cache write failed",
+					zap.String("key", key),
+					zap.Error(err),
+					zap.Any("type", reflect.TypeOf(value)),
+				)
+			}
+		}
+		return value, nil
+	})
+	return value, err
+}
+
+func (d *CacheDataDirective) getL1(key string) (any, bool) {
+	if d.l1 == nil {
+		return nil, false
 	}
-	return res, err
+	entry, ok := d.l1.Get(key)
+	if !ok {
+		return nil, false
+	}
+	if time.Now().After(entry.expiresAt) {
+		d.l1.Remove(key)
+		return nil, false
+	}
+	return entry.value, true
+}
+
+func (d *CacheDataDirective) setL1(key string, value any, lifetime time.Duration) {
+	if d.l1 != nil {
+		d.l1.Add(key, l1Entry{value: value, expiresAt: time.Now().Add(lifetime)})
+	}
+}
+
+func getL2(ctx context.Context, cli cache.Client, key string) (any, error) {
+	var env cacheEnvelope
+	if err := cli.Get(ctx, key, &env); err != nil {
+		return nil, err
+	}
+	return decodeCacheValue(&env)
+}
+
+func setL2(ctx context.Context, cli cache.Client, key string, value any, lifetime time.Duration) error {
+	env, err := encodeCacheValue(value)
+	if err != nil {
+		return err
+	}
+	return cli.Set(ctx, key, env, lifetime)
 }
 
 // isQueryDirective reports whether the directive is set on the field in the
 // query document (by the client), not in the schema.
 func isQueryDirective(fc *graphql.FieldContext, name string) bool {
 	return fc != nil && fc.Field.Field != nil && fc.Field.Directives.ForName(name) != nil
-}
-
-// sessionCacheKeyPrefix scopes cache entries to the session user and account.
-func sessionCacheKeyPrefix(ctx context.Context) string {
-	var userID, accountID uint64
-	userObj, accountObj := session.UserAccount(ctx)
-	if !gocast.IsNil(userObj) {
-		userID = userObj.GetID()
-	}
-	if !gocast.IsNil(accountObj) {
-		accountID = accountObj.GetID()
-	}
-	return fmt.Sprintf("%su%d:a%d:", cacheKeyPrefix, userID, accountID)
-}
-
-func getCacheKey(opCtx *graphql.OperationContext, fc *graphql.FieldContext, obj any, keyTmp string, fields []string) string {
-	if keyTmp == "" {
-		opName := opCtx.OperationName
-		if opName == "" {
-			opName = "op"
-		}
-
-		var objName string
-		if fc != nil {
-			// fc.Object is like "Query", "Video", etc.
-			objName = fc.Object + "." + fc.Field.Name
-		} else {
-			objName = fmt.Sprintf("%T", obj)
-		}
-
-		if len(fields) > 0 {
-			keyTmp = fmt.Sprintf("%s.%s@{%s}", opName, objName, strings.Join(fields, "}:{"))
-		} else {
-			// safer default than "ID"
-			fields = []string{"id"}
-			keyTmp = fmt.Sprintf("%s.%s@{id}", opName, objName)
-		}
-	}
-
-	var objMap map[string]any
-
-	// Replace placeholders using field args first (fallback to variables)
-	for _, field := range fields {
-		var v any
-		if strings.HasPrefix(field, ".") || strings.HasPrefix(field, "this.") {
-			if obj != nil {
-				newField := strings.TrimPrefix(field, ".")
-				newField = strings.TrimPrefix(newField, "this.")
-				v, _ = gocast.StructFieldValue(obj, newField)
-				if v == nil {
-					if objMap == nil {
-						objMap = gocast.Map[string, any](obj, `json`)
-					}
-					if v = objMap[newField]; v == nil {
-						newField2 := strings.ToLower(newField)
-						if newField2 != newField {
-							v = objMap[newField2]
-						}
-					}
-				}
-			}
-		} else {
-			if fc != nil && fc.Args != nil {
-				v = fc.Args[field]
-			}
-			if v == nil && opCtx != nil && opCtx.Variables != nil {
-				if v = opCtx.Variables[field]; v == nil {
-					v = opCtx.Variables[field]
-				}
-			}
-		}
-		keyTmp = strings.ReplaceAll(keyTmp, "{"+field+"}", asKeyValue(v))
-	}
-	return keyTmp
-}
-
-func cacheSet(ctx context.Context, cacheCli cache.Client, key string, value any, ttl time.Duration) error {
-	var (
-		env cacheEnvelope
-		err error
-	)
-	if encodable, ok := value.(CacheEncodable); ok {
-		if _, ok := value.(CacheDecodable); !ok {
-			return errNotDecodable
-		}
-		typ := reflect.TypeOf(value)
-		env.Type = typ.String()
-		decodableTypes.Store(env.Type, typ)
-		if env.Data, err = encodable.EncodableCacheValue(); err != nil {
-			return err
-		}
-	} else {
-		env.Value = value
-	}
-	data, err := marshalObject(env)
-	if err != nil {
-		return err
-	}
-	return cacheCli.Set(ctx, key, data, ttl)
-}
-
-// cacheGet loads a cached value. Entries that can't be decoded (an older
-// format, or a type this process hasn't cached yet) are reported as not found.
-func cacheGet(ctx context.Context, cacheCli cache.Client, key string, dest *any) error {
-	data := []byte{}
-	if err := cacheCli.Get(ctx, key, &data); err != nil {
-		return err
-	}
-
-	var env cacheEnvelope
-	if err := unmarshalObject(data, &env); err != nil {
-		return cache.ErrEntryNotFound
-	}
-	if env.Type == "" {
-		*dest = env.Value
-		return nil
-	}
-	typ, ok := decodableTypes.Load(env.Type)
-	if !ok {
-		return cache.ErrEntryNotFound
-	}
-	rtyp := typ.(reflect.Type)
-	var target any
-	if rtyp.Kind() == reflect.Pointer {
-		target = reflect.New(rtyp.Elem()).Interface()
-	} else {
-		target = reflect.New(rtyp).Interface()
-	}
-	decodable, ok := target.(CacheDecodable)
-	if !ok {
-		return cache.ErrEntryNotFound
-	}
-	if err := decodable.DecodableCacheValue(env.Data); err != nil {
-		return err
-	}
-	if rtyp.Kind() == reflect.Pointer {
-		*dest = target
-	} else {
-		*dest = reflect.ValueOf(target).Elem().Interface()
-	}
-	return nil
-}
-
-func marshalObject(obj any) ([]byte, error) {
-	var buf strings.Builder
-	enc := gob.NewEncoder(&buf)
-	if err := enc.Encode(obj); err != nil {
-		return nil, err
-	}
-	return []byte(buf.String()), nil
-}
-
-func unmarshalObject(data []byte, obj any) error {
-	buf := strings.NewReader(string(data))
-	dec := gob.NewDecoder(buf)
-	return dec.Decode(obj)
-}
-
-func asKeyValue(obj any) string {
-	if obj == nil {
-		return "null"
-	}
-	type _valueHash interface {
-		KeyHash() string
-	}
-	if v, ok := obj.(_valueHash); ok {
-		return v.KeyHash()
-	}
-	return gocast.Str(obj)
 }

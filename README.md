@@ -168,7 +168,7 @@ The framework is meant to be safe by default; most of these can be tuned, few sh
 | Area | Default |
 |---|---|
 | JWT | HS256 only, `exp` required, `iss`/`aud` checked when set, secret ≥ 32 bytes; token from the `Authorization` header only (`tokenextractor.HeaderOrWebsocketQuery` allows `?access_token=` on websocket handshakes); optional revocation (`jwt.NewCacheRevocationStore`, used by `logout`) |
-| GraphQL | complexity ≤ 1000, depth ≤ 12, aliases ≤ 30, introspection off (`server/graphql/limits`); page size ≤ `repository.MaxPageSize` (1000); `@cacheData` keys are per user and account and the directive can't be set from queries |
+| GraphQL | complexity ≤ 1000, depth ≤ 12, aliases ≤ 30, introspection off (`server/graphql/limits`); page size ≤ `repository.MaxPageSize` (1000); `@cacheData` keys are per user, account and API key scopes, hold all field arguments and the parent object, and the directive can't be set from queries or used in mutations |
 | HTTP | header timeout, idle timeout, body size limit, panic recovery, graceful shutdown; CORS only for `SERVER_HTTP_CORS_ORIGINS` (`middleware.CORS`) |
 | Sessions | `auth.cross.account` (`AccountID[:UserID]`) needs the `auth.cross` permission for any switch; API keys can't switch accounts, create keys or change passwords; a key is always issued for the session user |
 | API key scopes | a key carries `read` (always) and optionally `write`; the session holds them (`session.CredentialScopes`). A key session without `write`, including one whose scopes were never set, is read-only: every `acl` check and the `@hasPermissions` / `@skipNoPermissions` directives refuse it any permission whose action is not a read (`view`, `list`, `count`, `get`, `check`). The action is the part after the registered object name (`account.member.list.*` reads, `user.password.reset.owner` changes). `@hasPermissions` answers with `extensions.code = API_KEY_SCOPE`. A key with `write` is limited only by the user's role. Logins and `acl.WithNoPermCheck` contexts are not affected. A change guarded only by a read permission, or made without an `acl` check, is not caught. Identity and credential operations (keys, passwords, users, members, roles, OAuth clients and sessions, social accounts, account switch, account registration and update) refuse every key session (`session.DenyDirectTokenSession`). Moderation (`approve`, `reject` on any resource) and account `create`, `register` and `update` are refused to every key session in the shared check as well; a service adds its own with `acl.ForbidToKeySessions` (for example money operations). `directaccesstoken/delivery/wrapper.HTTPWrapper` only puts the scopes in the context and can also read the key from a query parameter, so a handler behind it must check `session.IsReadOnlyCredential` itself |
@@ -515,6 +515,25 @@ models:
   # ... other shared types bind to blaze-api/server/graphql/models
   # Account / AccountInput / filters: NOT bound — generated with extensions in example/models
 ```
+
+### Caching fields (`@cacheData`)
+
+`@cacheData(ttl: 300)` on a field in the schema caches its resolver result for `ttl` seconds. Wire it with its own caches:
+
+```go
+Directives: generated.DirectiveRoot{
+  // L1 only: values stay in process, as the resolver returned them
+  CacheData: directives.NewCacheData(directives.CacheDataOptions{}).Directive,
+  // L1 + L2 shared by replicas (values go to Redis as JSON with their Go type name):
+  // CacheData: directives.NewCacheData(directives.CacheDataOptions{L2: redisCache}).Directive,
+}
+```
+
+- **L1** is an LRU of `L1Size` entries (default 10 000), each kept for its field's ttl (at most `L1MaxTTL`, default 1h). No encoding: the cached objects are shared between requests, so resolvers must not change what they return.
+- **L2** (optional) is any `cache.Client`, best `pkg/cache/redis` (the memory client ignores per-entry ttl). A value is JSON-encoded and decoded into its own Go type; a replica learns a type when it caches a value of it, or up front with `directives.RegisterCacheType[[]*models.Campaign]()`. An entry of an unknown type is a miss. A type that doesn't survive JSON can implement `CacheEncodable` and `CacheDecodable`.
+- Concurrent misses of one key run the resolver once.
+- The key is the session user, account and API key scopes, then `Type.field`, all its arguments and, for a field of an object, the object's `ID`. `fields: ["id", ".AccountID"]` keys only by the listed arguments, query variables or (with a leading `.`) parent fields; `key` is a template with `{field}` placeholders.
+- `directives.CacheData` still works with a client put in the request context (`gqlapicache.WithGqlApiCache`), L2 only.
 
 ## Development
 
