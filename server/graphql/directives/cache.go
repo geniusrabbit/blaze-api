@@ -3,6 +3,7 @@ package directives
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sync"
 	"time"
@@ -101,9 +102,12 @@ func CacheData(ctx context.Context, obj any, next graphql.Resolver, ttl int, key
 // declared in the schema (FIELD_DEFINITION) and in queries: it is ignored
 // when a client puts it on a field, and in mutations and subscriptions.
 func (d *CacheDataDirective) Directive(ctx context.Context, obj any, next graphql.Resolver, ttl int, keyTmp *string, fields []string) (any, error) {
-	l2 := d.l2
+	l2, flightPrefix := d.l2, ""
 	if l2 == nil {
-		l2 = gqlapicache.GetGqlApiCache(ctx)
+		if l2 = gqlapicache.GetGqlApiCache(ctx); l2 != nil {
+			// Requests with different clients must not share a resolver call
+			flightPrefix = fmt.Sprintf("%p:", l2)
+		}
 	}
 	if d.l1 == nil && l2 == nil {
 		d.noClientOnce.Do(func() {
@@ -134,7 +138,7 @@ func (d *CacheDataDirective) Directive(ctx context.Context, obj any, next graphq
 		return value, nil
 	}
 
-	value, err, _ := d.group.Do(key, func() (any, error) {
+	value, err, _ := d.group.Do(flightPrefix+key, func() (any, error) {
 		if l2 != nil {
 			value, err := getL2(ctx, l2, key)
 			if err == nil {
