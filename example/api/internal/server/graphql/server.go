@@ -43,7 +43,7 @@ func GraphQL(provider *jwt.Provider, options option.Usecase, queryLimits limits.
 				Acl:               directives.HasPermissions[*appinit.UserType, *appinit.AccountType],
 				Auth:              directives.Auth,
 				SkipNoPermissions: directives.SkipNoPermissions,
-				CacheData:         directives.CacheData,
+				CacheData:         directives.NewCacheData(directives.CacheDataOptions{}).Directive,
 				Length:            directives.ValidateLength,
 				Notempty:          directives.ValidateNotEmpty,
 				Range:             directives.ValidateRange,

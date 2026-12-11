@@ -48,6 +48,8 @@ jobs:
     - uses: actions/setup-go@v5
       with:
         go-version: ${{ env.GO_VERSION }}
+        # the runner's cached Go may miss the latest security release
+        check-latest: true
     - uses: actions/checkout@v4
     - run: go run golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }} ./...
 
