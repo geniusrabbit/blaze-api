@@ -133,6 +133,15 @@ type ComplexityRoot struct {
 		TotalCount func(childComplexity int) int
 	}
 
+	CurrentCredential struct {
+		AccountID  func(childComplexity int) int
+		Audience   func(childComplexity int) int
+		Authorizer func(childComplexity int) int
+		ExpiresAt  func(childComplexity int) int
+		Scopes     func(childComplexity int) int
+		UserID     func(childComplexity int) int
+	}
+
 	DirectAccessToken struct {
 		AccountID   func(childComplexity int) int
 		CreatedAt   func(childComplexity int) int
@@ -275,6 +284,7 @@ type ComplexityRoot struct {
 		AuthSession                    func(childComplexity int, id uint64) int
 		CheckPermission                func(childComplexity int, name string, key *string, targetID *string, idKey *string) int
 		CurrentAccount                 func(childComplexity int) int
+		CurrentCredential              func(childComplexity int) int
 		CurrentSession                 func(childComplexity int) int
 		CurrentSocialAccounts          func(childComplexity int, filter *models.SocialAccountListFilter, order []*models.SocialAccountListOrder) int
 		CurrentUser                    func(childComplexity int) int
@@ -476,6 +486,7 @@ type QueryResolver interface {
 	Account(ctx context.Context, id uint64) (*models1.AccountPayload, error)
 	ListAccounts(ctx context.Context, filter *models1.AccountListFilter, order []*models1.AccountListOrder, page *models.Page) (*connectors.CollectionConnection[*models1.Account], error)
 	ListAccountRolesAndPermissions(ctx context.Context, accountID uint64, order []*models.RBACRoleListOrder) (*connectors.CollectionConnection[*models.RBACRole], error)
+	CurrentCredential(ctx context.Context) (*models.CurrentCredential, error)
 	CurrentUser(ctx context.Context) (*models1.UserPayload, error)
 	User(ctx context.Context, id uint64, username string) (*models1.UserPayload, error)
 	ListUsers(ctx context.Context, filter *models1.UserListFilter, order []*models1.UserListOrder, page *models.Page) (*connectors.CollectionConnection[*models1.User], error)
@@ -860,6 +871,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AuthSessionConnection.TotalCount(childComplexity), true
+
+	case "CurrentCredential.accountID":
+		if e.ComplexityRoot.CurrentCredential.AccountID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CurrentCredential.AccountID(childComplexity), true
+	case "CurrentCredential.audience":
+		if e.ComplexityRoot.CurrentCredential.Audience == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CurrentCredential.Audience(childComplexity), true
+	case "CurrentCredential.authorizer":
+		if e.ComplexityRoot.CurrentCredential.Authorizer == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CurrentCredential.Authorizer(childComplexity), true
+	case "CurrentCredential.expiresAt":
+		if e.ComplexityRoot.CurrentCredential.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CurrentCredential.ExpiresAt(childComplexity), true
+	case "CurrentCredential.scopes":
+		if e.ComplexityRoot.CurrentCredential.Scopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CurrentCredential.Scopes(childComplexity), true
+	case "CurrentCredential.userID":
+		if e.ComplexityRoot.CurrentCredential.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CurrentCredential.UserID(childComplexity), true
 
 	case "DirectAccessToken.accountID":
 		if e.ComplexityRoot.DirectAccessToken.AccountID == nil {
@@ -1639,6 +1687,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CurrentAccount(childComplexity), true
+	case "Query.currentCredential":
+		if e.ComplexityRoot.Query.CurrentCredential == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.CurrentCredential(childComplexity), true
 	case "Query.currentSession":
 		if e.ComplexityRoot.Query.CurrentSession == nil {
 			break
@@ -4246,6 +4300,41 @@ extend type Mutation {
   login(email: String!, password: String!, accountID: ID64): SessionToken!
 }
 `, BuiltIn: false},
+	{Name: "../../../../../../repository/account/delivery/graphql/account_credential/credential.graphql", Input: `"""
+The credential that authenticated the request: a login token (JWT), an
+OAuth access token or an API key. It never contains the credential itself.
+"""
+type CurrentCredential {
+  userID: ID64!
+  accountID: ID64!
+  """
+  Code of the authorizer that accepted the credential:
+  jwt, oauth2, directtoken (API key), devtoken or a service-specific code.
+  """
+  authorizer: String!
+  """
+  Scopes of an API key. Null for a credential that is not limited by scopes.
+  """
+  scopes: [DirectAccessTokenScope!]
+  """
+  When the credential expires. Null when it never expires or the expiry is unknown.
+  """
+  expiresAt: Time
+  """
+  Resources (RFC 8707) an OAuth access token was issued for. Null for other credentials.
+  """
+  audience: [String!]
+}
+
+extend type Query {
+  """
+  Who the credential of the request belongs to. Needs no permission, only an
+  authenticated session, so any valid key can call it: resource servers such
+  as the MCP server use it to verify a bearer token.
+  """
+  currentCredential: CurrentCredential!
+}
+`, BuiltIn: false},
 	{Name: "../../../../../../repository/user/delivery/graphql/user_base/user_base.graphql", Input: `"""
 User represents a user object of the system.
 Core fields only — extend in consumer schema via ` + "`" + `extend type User` + "`" + `.
@@ -4706,6 +4795,24 @@ func (ec *executionContext) childFields_AuthSessionConnection(ctx context.Contex
 		return ec.fieldContext_AuthSessionConnection_pageInfo(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AuthSessionConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_CurrentCredential(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_CurrentCredential_userID(ctx, field)
+	case "accountID":
+		return ec.fieldContext_CurrentCredential_accountID(ctx, field)
+	case "authorizer":
+		return ec.fieldContext_CurrentCredential_authorizer(ctx, field)
+	case "scopes":
+		return ec.fieldContext_CurrentCredential_scopes(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_CurrentCredential_expiresAt(ctx, field)
+	case "audience":
+		return ec.fieldContext_CurrentCredential_audience(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CurrentCredential", field.Name)
 }
 
 func (ec *executionContext) childFields_DirectAccessToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -8292,6 +8399,156 @@ func (ec *executionContext) fieldContext_AuthSessionConnection_pageInfo(_ contex
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _CurrentCredential_userID(ctx context.Context, field graphql.CollectedField, obj *models.CurrentCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CurrentCredential_userID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserID, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v uint64) graphql.Marshaler {
+			return ec.marshalNID642uint64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CurrentCredential_userID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CurrentCredential", field, false, false, errors.New("field of type ID64 does not have child fields"))
+}
+
+func (ec *executionContext) _CurrentCredential_accountID(ctx context.Context, field graphql.CollectedField, obj *models.CurrentCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CurrentCredential_accountID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AccountID, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v uint64) graphql.Marshaler {
+			return ec.marshalNID642uint64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CurrentCredential_accountID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CurrentCredential", field, false, false, errors.New("field of type ID64 does not have child fields"))
+}
+
+func (ec *executionContext) _CurrentCredential_authorizer(ctx context.Context, field graphql.CollectedField, obj *models.CurrentCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CurrentCredential_authorizer(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Authorizer, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CurrentCredential_authorizer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CurrentCredential", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _CurrentCredential_scopes(ctx context.Context, field graphql.CollectedField, obj *models.CurrentCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CurrentCredential_scopes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scopes, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v []models.DirectAccessTokenScope) graphql.Marshaler {
+			return ec.marshalODirectAccessTokenScope2ᚕgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessTokenScopeᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CurrentCredential_scopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CurrentCredential", field, false, false, errors.New("field of type DirectAccessTokenScope does not have child fields"))
+}
+
+func (ec *executionContext) _CurrentCredential_expiresAt(ctx context.Context, field graphql.CollectedField, obj *models.CurrentCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CurrentCredential_expiresAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpiresAt, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CurrentCredential_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CurrentCredential", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _CurrentCredential_audience(ctx context.Context, field graphql.CollectedField, obj *models.CurrentCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CurrentCredential_audience(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Audience, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalOString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CurrentCredential_audience(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CurrentCredential", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _DirectAccessToken_ID(ctx context.Context, field graphql.CollectedField, obj *models.DirectAccessToken) (ret graphql.Marshaler) {
@@ -13262,6 +13519,40 @@ func (ec *executionContext) fieldContext_Query_listAccountRolesAndPermissions(ct
 	if fc.Args, err = ec.field_Query_listAccountRolesAndPermissions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_currentCredential(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_currentCredential(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().CurrentCredential(ctx)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, nil, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *models.CurrentCredential) graphql.Marshaler {
+			return ec.marshalNCurrentCredential2ᚖgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐCurrentCredential(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_currentCredential(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CurrentCredential(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -19541,6 +19832,69 @@ func (ec *executionContext) _AuthSessionConnection(ctx context.Context, sel ast.
 	return out
 }
 
+var currentCredentialImplementors = []string{"CurrentCredential"}
+
+func (ec *executionContext) _CurrentCredential(ctx context.Context, sel ast.SelectionSet, obj *models.CurrentCredential) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, currentCredentialImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CurrentCredential")
+		case "userID":
+			out.Values[i] = ec._CurrentCredential_userID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "accountID":
+			out.Values[i] = ec._CurrentCredential_accountID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "authorizer":
+			out.Values[i] = ec._CurrentCredential_authorizer(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scopes":
+			out.Values[i] = ec._CurrentCredential_scopes(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "expiresAt":
+			out.Values[i] = ec._CurrentCredential_expiresAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "audience":
+			out.Values[i] = ec._CurrentCredential_audience(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var directAccessTokenImplementors = []string{"DirectAccessToken"}
 
 func (ec *executionContext) _DirectAccessToken(ctx context.Context, sel ast.SelectionSet, obj *models.DirectAccessToken) graphql.Marshaler {
@@ -21093,6 +21447,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "currentCredential":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_currentCredential(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "currentUser":
 			field := field
 
@@ -22484,6 +22860,16 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNCurrentCredential2ᚖgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐCurrentCredential(ctx context.Context, sel ast.SelectionSet, v *models.CurrentCredential) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._CurrentCredential(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNDirectAccessToken2ᚖgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋmodelsᚐDirectAccessToken(ctx context.Context, sel ast.SelectionSet, v *models.DirectAccessToken) graphql.Marshaler {

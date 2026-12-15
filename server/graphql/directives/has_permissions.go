@@ -37,14 +37,14 @@ func HasPermissions[T user.Model, A account.Model](ctx context.Context, obj any,
 	pm := permissions.FromContext(ctx)
 
 	if accountObj == nil {
-		return nil, fmt.Errorf("%s: %w", `no correct account`, errAuthorizationRequired)
+		return nil, codedError(ErrorCodeUnauthenticated, fmt.Errorf("%s: %w", `no correct account`, errAuthorizationRequired))
 	}
 
 	if len(perms) < 1 {
-		return nil, errAccessForbidden
+		return nil, codedError(ErrorCodeForbidden, errAccessForbidden)
 	}
 	if acl.RefusedToKeySession(ctx, nil, perms...) {
-		return nil, session.ErrDirectTokenSessionForbidden
+		return nil, codedError(ErrorCodeForbidden, session.ErrDirectTokenSessionForbidden)
 	}
 
 	for _, perm := range perms {
@@ -55,9 +55,9 @@ func HasPermissions[T user.Model, A account.Model](ctx context.Context, obj any,
 		}
 		if !accountObj.CheckPermissions(ctx, newObj, perm) {
 			if user.IsAnonymous() {
-				return nil, errAuthorizationRequired
+				return nil, codedError(ErrorCodeUnauthenticated, errAuthorizationRequired)
 			}
-			return nil, fmt.Errorf("%s: %w", objName+` [`+strings.Trim(perm[len(objName):], `.`)+`]`, errAccessForbidden)
+			return nil, codedError(ErrorCodeForbidden, fmt.Errorf("%s: %w", objName+` [`+strings.Trim(perm[len(objName):], `.`)+`]`, errAccessForbidden))
 		}
 	}
 

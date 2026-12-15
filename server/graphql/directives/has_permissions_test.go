@@ -44,8 +44,12 @@ func TestHasPermissionsAnonymousUserResource(t *testing.T) {
 	}
 
 	called = false
-	if _, err := HasPermissions[*permUser, *cacheTestAccount](ctx, nil, next, []string{"user.update.*"}); !errors.Is(err, errAuthorizationRequired) || called {
+	_, err := HasPermissions[*permUser, *cacheTestAccount](ctx, nil, next, []string{"user.update.*"})
+	if !errors.Is(err, errAuthorizationRequired) || called {
 		t.Fatalf("permission the role doesn't have: err = %v, called = %v", err, called)
+	}
+	if code := ErrorCode(err); code != ErrorCodeUnauthenticated {
+		t.Fatalf("error code = %q, want %q", code, ErrorCodeUnauthenticated)
 	}
 }
 

@@ -12,6 +12,11 @@ type Session struct {
 	Username string
 	Subject  string
 
+	// UserID and AccountID the grant belongs to; zero means the owner of
+	// the client. Set by the authorization endpoint for shared clients.
+	UserID    uint64
+	AccountID uint64
+
 	AccessToken           string
 	AccessTokenExpiresAt  time.Time
 	RefreshToken          string
@@ -84,6 +89,8 @@ func (sess *Session) Clone() fosite.Session {
 	return &Session{
 		Username:              sess.Username,
 		Subject:               sess.Subject,
+		UserID:                sess.UserID,
+		AccountID:             sess.AccountID,
 		AccessToken:           sess.AccessToken,
 		AccessTokenExpiresAt:  sess.AccessTokenExpiresAt,
 		RefreshToken:          sess.RefreshToken,

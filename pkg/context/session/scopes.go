@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 )
 
 const (
@@ -11,10 +12,14 @@ const (
 	CredentialScopeWrite = "write"
 )
 
+// credentialScopeHolder keeps what the authorizer learned about the
+// credential of the request: its scopes, expiry and audience.
 type credentialScopeHolder struct {
-	mutex  sync.RWMutex
-	scopes []string
-	isSet  bool
+	mutex     sync.RWMutex
+	scopes    []string
+	isSet     bool
+	expiresAt time.Time
+	audience  []string
 }
 
 var ctxCredentialScopesKey = &struct{ s string }{"credential_scopes"}

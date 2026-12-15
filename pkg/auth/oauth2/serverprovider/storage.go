@@ -45,6 +45,8 @@ type DatabaseStorage struct {
 	userAccessor  userAccessor
 	cache         cacher
 	cacheLifetime time.Duration
+
+	clientResolver ClientResolver
 }
 
 // NewDatabaseStorage object accesor
@@ -57,9 +59,31 @@ func NewDatabaseStorage(db *gorm.DB, userAccessor userAccessor, cache cacher, ca
 	}
 }
 
+// ClientResolver supplies clients that are not rows of auth_client, such as
+// clients identified by a metadata document URL (OAuth Client ID Metadata
+// Documents). It answers ok=false for ids it does not handle.
+type ClientResolver interface {
+	ResolveClient(ctx context.Context, id string) (client fosite.Client, ok bool, err error)
+}
+
+// SetClientResolver makes GetClient ask resolver before the database.
+// Call it once, before the storage serves requests.
+func (s *DatabaseStorage) SetClientResolver(resolver ClientResolver) {
+	s.clientResolver = resolver
+}
+
 // GetClient object from database
 func (s *DatabaseStorage) GetClient(ctx context.Context, id string) (fosite.Client, error) {
 	ctxlogger.Get(ctx).Debug("GetClient", zap.String("client_id", id))
+	if s.clientResolver != nil {
+		client, ok, err := s.clientResolver.ResolveClient(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return client, nil
+		}
+	}
 	var (
 		clientObj authclient.AuthClient
 		err       = s.fromCacheOrSelect(ctx, s.clientCacheKey(id), &clientObj, "id = ?", id)
@@ -473,6 +497,8 @@ func (s *DatabaseStorage) newSessionWithRequestID(ctx context.Context, token str
 			ClientID:              client.GetID(),
 			Username:              session.GetUsername(),
 			Subject:               session.GetSubject(),
+			UserID:                sessionOwner(session).UserID,
+			AccountID:             sessionOwner(session).AccountID,
 			RequestID:             requestID,
 			AccessToken:           token,
 			Form:                  request.GetRequestForm().Encode(),
@@ -598,7 +624,7 @@ func (s *DatabaseStorage) authToSession(ctx context.Context, sessionObj *authcli
 	if !sessionObj.Active {
 		err = fosite.ErrInvalidatedAuthorizeCode
 	}
-	return NewSession(
+	session := NewSession(
 		ctx,
 		sessionObj.Username,
 		sessionObj.Subject,
@@ -606,7 +632,19 @@ func (s *DatabaseStorage) authToSession(ctx context.Context, sessionObj *authcli
 		sessionObj.AccessTokenExpiresAt,
 		sessionObj.RefreshToken.String,
 		sessionObj.RefreshTokenExpiresAt,
-	), err
+	)
+	session.UserID = sessionObj.UserID
+	session.AccountID = sessionObj.AccountID
+	return session, err
+}
+
+// sessionOwner returns the user and account recorded in a fosite session,
+// or zeros for sessions of other types.
+func sessionOwner(session fosite.Session) (owner struct{ UserID, AccountID uint64 }) {
+	if sess, ok := session.(*Session); ok && sess != nil {
+		owner.UserID, owner.AccountID = sess.UserID, sess.AccountID
+	}
+	return owner
 }
 
 func (s *DatabaseStorage) toRequest(ctx context.Context, sessionObj *authclient.AuthSession) (*fosite.Request, error) {
@@ -671,3 +709,12 @@ var (
 	_ oauth2.TokenRevocationStorage                       = (*DatabaseStorage)(nil)
 	_ oauth2.ResourceOwnerPasswordCredentialsGrantStorage = (*DatabaseStorage)(nil)
 )
+
+// CreateClient stores a new OAuth client, such as one created by dynamic
+// client registration. The secret, if any, must already be hashed.
+func (s *DatabaseStorage) CreateClient(ctx context.Context, client *authclient.AuthClient) error {
+	if err := s.db.WithContext(ctx).Create(client).Error; err != nil {
+		return fmt.Errorf("%s: %w", "create client", err)
+	}
+	return nil
+}

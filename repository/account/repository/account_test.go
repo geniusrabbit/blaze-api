@@ -162,7 +162,7 @@ func (s *testSuite) TestGetByToken() {
 	accountID := uint64(2)
 	now := time.Now()
 
-	s.Mock.ExpectQuery(`^WITH auth_client AS`).
+	s.Mock.ExpectQuery(`^WITH auth_owner AS`).
 		WithArgs(accessToken).
 		WillReturnRows(
 			sqlmock.NewRows([]string{"id", "approve_status", "account_id", "user_id", "is_admin", "created_at", "updated_at", "deleted_at"}).

@@ -124,21 +124,26 @@ func (r *sessionRepository[TUser, TAccount]) LoadPermissions(ctx context.Context
 
 func (r *sessionRepository[TUser, TAccount]) GetByToken(ctx context.Context, token string) (TUser, TAccount, error) {
 	var (
-		err           error
-		roles         []uint64
-		db            = r.Slave(ctx)
-		userObj       = r.newUserModel()
-		accObj        = r.EmptyObject()
-		zeroUser      TUser
-		zeroAcc       TAccount
-		memberBase    models.MemberBase
-		memberRequest = `WITH auth_client AS (` +
-			`  SELECT user_id, account_id FROM ` + (*authclientModels.AuthClient)(nil).TableName() + ` WHERE id = (` +
-			`    SELECT client_id FROM ` + (*authclientModels.AuthSession)(nil).TableName() + ` WHERE deleted_at IS NULL AND access_token=?` +
-			`  )` +
+		err        error
+		roles      []uint64
+		db         = r.Slave(ctx)
+		userObj    = r.newUserModel()
+		accObj     = r.EmptyObject()
+		zeroUser   TUser
+		zeroAcc    TAccount
+		memberBase models.MemberBase
+		// The grant's own user and account win; sessions without them (per-user
+		// clients) belong to the owner of the client. The member check below
+		// still requires the user to be a member of the account.
+		memberRequest = `WITH auth_owner AS (` +
+			`  SELECT COALESCE(NULLIF(s.user_id, 0), c.user_id) AS user_id,` +
+			`         COALESCE(NULLIF(s.account_id, 0), c.account_id) AS account_id` +
+			`  FROM ` + (*authclientModels.AuthSession)(nil).TableName() + ` AS s` +
+			`  LEFT JOIN ` + (*authclientModels.AuthClient)(nil).TableName() + ` AS c ON c.id = s.client_id` +
+			`  WHERE s.deleted_at IS NULL AND s.access_token=?` +
 			`)` +
-			`SELECT am.* FROM ` + (&memberBase).TableName() + ` AS am, auth_client AS ac` +
-			` WHERE am.deleted_at IS NULL AND am.account_id=ac.account_id AND am.user_id=ac.user_id`
+			`SELECT am.* FROM ` + (&memberBase).TableName() + ` AS am, auth_owner AS ao` +
+			` WHERE am.deleted_at IS NULL AND am.account_id=ao.account_id AND am.user_id=ao.user_id`
 	)
 
 	if err = db.Raw(memberRequest, token).Scan(&memberBase).Error; err != nil {

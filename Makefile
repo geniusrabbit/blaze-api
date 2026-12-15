@@ -18,8 +18,9 @@ all: lint cover
 lint: golint
 
 .PHONY: golint
-golint: ## Run linters (config: .golangci.yml)
+golint: ## Run linters (config: .golangci.yml), the mcp module included
 	golangci-lint run ./...
+	cd mcp && golangci-lint run --config ../.golangci.yml ./...
 
 .PHONY: vuln
 vuln: ## Check dependencies for known vulnerabilities
@@ -31,8 +32,13 @@ fmt: ## Run formatting code
 	@gofmt -w ${GO_FMT_FLAGS} $$(go list -f "{{ .Dir }}" ./...); if [ "$${errors}" != "" ]; then echo "$${errors}"; fi
 
 .PHONY: test
-test: ## Run unit tests
+test: ## Run unit tests, the mcp module included
 	go test -v -tags "${APP_TAGS}" -race ./...
+	cd mcp && go test -race ./...
+
+.PHONY: test-mcp
+test-mcp: ## Run the tests of the mcp module only
+	cd mcp && go test -race ./...
 
 .PHONY: tidy
 tidy:
