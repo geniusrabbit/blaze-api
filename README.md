@@ -535,6 +535,21 @@ Directives: generated.DirectiveRoot{
 - The key is the session user, account and API key scopes, then `Type.field`, all its arguments and, for a field of an object, the object's `ID`. `fields: ["id", ".AccountID"]` keys only by the listed arguments, query variables or (with a leading `.`) parent fields; `key` is a template with `{field}` placeholders.
 - `directives.CacheData` still works with a client put in the request context (`gqlapicache.WithGqlApiCache`), L2 only.
 
+## MCP server (`mcp/`)
+
+The nested module `github.com/geniusrabbit/blaze-api/mcp` builds an
+[MCP](https://modelcontextprotocol.io) server in front of a blaze-api
+service, so AI clients (Claude, ChatGPT, Cursor, VS Code, Codex, Gemini CLI,
+...) can call the API with the user's own API key or OAuth token. It has its
+own `go.mod`, so services without an MCP server do not depend on it.
+
+The API side needs three opt-ins: the `currentCredential` query
+(`repository/account/delivery/graphql/account_credential`), stable error
+codes (`srv.SetErrorPresenter(directives.ErrorPresenter)`) and, usually,
+API keys limited to `/graphql` with `auth.OnlyPaths`. See
+[mcp/README.md](mcp/README.md) for the architecture, the authorization
+methods and connection snippets for each client.
+
 ## Development
 
 ```bash

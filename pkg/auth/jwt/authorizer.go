@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/geniusrabbit/blaze-api/pkg/auth"
 	"github.com/geniusrabbit/blaze-api/pkg/context/ctxlogger"
+	"github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/repository/account"
 	accauth "github.com/geniusrabbit/blaze-api/repository/account/auth"
 	"github.com/geniusrabbit/blaze-api/repository/user"
@@ -59,6 +61,9 @@ func (au *Authorizer[TUser, TAccount]) Authorize(w http.ResponseWriter, r *http.
 	}
 
 	usr, acc, err := au.authContextJWT(ctx, data)
+	if err == nil && data.ExpireAt > 0 {
+		session.SetCredentialExpiresAt(ctx, time.Unix(data.ExpireAt, 0))
+	}
 	return raw, usr, acc, err
 }
 

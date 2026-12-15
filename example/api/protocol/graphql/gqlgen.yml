@@ -6,6 +6,7 @@ schema:
   - ../../../../repository/*/*/graphql/*.graphql
   - ../../../../repository/account/*/graphql/account_base/*.graphql
   - ../../../../repository/account/*/graphql/account_login/*.graphql
+  - ../../../../repository/account/*/graphql/account_credential/*.graphql
   - ../../../../repository/account/*/graphql/account_member.graphql
   - ../../../../repository/user/*/graphql/user_base/*.graphql
   - ../../../../repository/user/*/graphql/user_email/*.graphql
