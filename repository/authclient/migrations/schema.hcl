@@ -104,6 +104,14 @@ table "auth_session" {
     null = true
     type = text
   }
+  column "user_id" {
+    null = true
+    type = bigint
+  }
+  column "account_id" {
+    null = true
+    type = bigint
+  }
   column "request_id" {
     null = true
     type = text

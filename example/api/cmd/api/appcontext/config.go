@@ -151,6 +151,18 @@ type oauth2Config struct {
 	// AuthorizeCodeLifespan sets how long an authorize code is going to be valid. Defaults to fifteen minutes.
 	AuthorizeCodeLifespan time.Duration `json:"authorize_code_lifespan" yaml:"authorize_code_lifespan" env:"OAUTH2_AUTHORIZE_CODE_LIFESPAN" default:"15m"`
 
+	// Issuer turns on the OAuth authorization server for MCP clients (Claude,
+	// ChatGPT, ...): the public base URL of this API, e.g. https://api.example.com.
+	Issuer string `json:"issuer" yaml:"issuer" env:"OAUTH2_ISSUER"`
+
+	// ConsentURL is the front-end page where the signed-in user approves a
+	// client, e.g. https://app.example.com/oauth/consent.
+	ConsentURL string `json:"consent_url" yaml:"consent_url" env:"OAUTH2_CONSENT_URL"`
+
+	// Resources is a comma-separated list of the MCP server URLs tokens may
+	// be issued for, e.g. https://mcp.example.com/mcp.
+	Resources string `json:"resources" yaml:"resources" env:"OAUTH2_RESOURCES"`
+
 	// HashCost sets the cost of the password hashing cost. Defaults to 12.
 	HashCost int `json:"hash_cost" yaml:"hash_cost" env:"OAUTH2_HASH_COST"`
 
@@ -274,3 +286,14 @@ func (cfg *ConfigType) CORSOrigins() []string {
 
 // Config global value
 var Config ConfigType
+
+// OAuth2Resources returns the resource indicators of the authorization server.
+func (cfg *ConfigType) OAuth2Resources() []string {
+	var resources []string
+	for _, resource := range strings.Split(cfg.OAuth2.Resources, ",") {
+		if resource = strings.TrimSpace(resource); resource != "" {
+			resources = append(resources, resource)
+		}
+	}
+	return resources
+}

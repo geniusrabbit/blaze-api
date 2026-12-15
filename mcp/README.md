@@ -155,7 +155,7 @@ and browser history). Which tokens are valid is decided by the API.
 | Method | Authorizer code | Use it for | Notes |
 |---|---|---|---|
 | **API key** (direct access token) | `directtoken` | IDEs and CLIs (Claude Code, Cursor, VS Code, Codex, Gemini CLI, Windsurf), agents built on the Claude or OpenAI API, scripts | Created in the control panel. Scopes limit it (`read`, `write`, or `nil` = everything the user may do). Expiry is honoured. |
-| **OAuth 2.1 access token** | `oauth2` | Hosted assistants that only speak OAuth: claude.ai, Claude Desktop and mobile connectors, ChatGPT; also optional for every IDE above | The token's audience must contain this server's `Resource` URL (RFC 8707), so a token issued for another resource is refused. Needs the authorization server endpoints in the API (see below). |
+| **OAuth 2.1 access token** | `oauth2` | Hosted assistants that only speak OAuth: claude.ai, Claude Desktop and mobile connectors, ChatGPT; also optional for every IDE above | The token's audience must contain this server's `Resource` URL (RFC 8707), so a token issued for another resource is refused. Issued by the API's authorization server (`pkg/auth/oauth2/authserver`, below). |
 | **Login token** (JWT session) | `jwt` | Your own front-end calling the MCP server | Exclude it with `AllowedAuthorizers` when the MCP server is only for AI clients. |
 | **Dev token** | `devtoken` | Local development only | The API accepts it only in dev mode. |
 
@@ -188,29 +188,63 @@ When `mcphttp.Options.AuthorizationServers` is set, the server is an OAuth
   (`https://mcp.example.com/mcp`); clients send it as the `resource`
   parameter and the API puts it in the token's audience.
 
-The **authorization server** is the blaze-api service itself (fosite). For
-every common client to complete the sign-in it has to offer:
+The **authorization server** is the blaze-api service itself:
+`pkg/auth/oauth2/authserver` in the root module serves it on top of the
+service's fosite provider. Endpoints (prefix `/oauth` by default):
 
-| Requirement | Who needs it |
+| Endpoint | What it does |
 |---|---|
-| Authorization server metadata (RFC 8414 `/.well-known/oauth-authorization-server`, or OIDC discovery) with `issuer`, endpoints, `code_challenge_methods_supported: ["S256"]` | all OAuth clients |
-| Authorization code flow with PKCE S256, public clients (`token_endpoint_auth_method: none`) | all |
-| `resource` parameter (RFC 8707) → token audience | all; the MCP server checks it |
-| Client ID Metadata Documents (`client_id_metadata_document_supported: true`) | Claude, ChatGPT, VS Code (preferred registration) |
-| Dynamic Client Registration (`registration_endpoint`, RFC 7591) | Claude falls back to it; Cursor, Codex, Gemini CLI, mcp-remote, older clients |
-| Loopback redirect URIs matched on any port (`http://127.0.0.1:*`, `http://localhost:*`) | Claude Code, Codex, Gemini CLI, VS Code, Cursor |
-| Form-encoded token endpoint, refresh token rotation, `invalid_grant` for a bad refresh token | Claude, ChatGPT |
-| `iss` in the authorization response (RFC 9207) | recommended by the MCP spec |
+| `GET /.well-known/oauth-authorization-server` | Metadata (RFC 8414): S256 only, `none` and secret auth methods, `client_id_metadata_document_supported`, `registration_endpoint`, `authorization_response_iss_parameter_supported` |
+| `GET /oauth/authorize` | Validates the request (client, redirect URI, PKCE S256, `resource`) and redirects the browser to the service's consent page |
+| `GET /oauth/authorize/request?request=…` | What the consent page shows: client name, scopes, resource |
+| `POST /oauth/authorize/decision` | The signed-in user approves or denies; answers where to send the browser |
+| `POST /oauth/token` | Authorization code and refresh token grants (form-encoded); refresh tokens rotate, a reused one gets `invalid_grant` |
+| `POST /oauth/revoke` | Token revocation (RFC 7009) |
+| `POST /oauth/register` | Dynamic client registration (RFC 7591) |
 
-Redirect URIs of the hosted assistants:
+What each client needs, and how it is covered:
+
+| Requirement | Who needs it | Covered by |
+|---|---|---|
+| Metadata with `code_challenge_methods_supported: ["S256"]` | all OAuth clients | metadata endpoint |
+| Authorization code + PKCE S256, public clients | all | `/authorize`, `/token`; `plain` and missing PKCE are refused |
+| `resource` parameter (RFC 8707) → token audience | all; the MCP server checks it | must be one of `Resources`; with one resource it is the default |
+| Client ID Metadata Documents | Claude, ChatGPT, VS Code | `client_id` that is an https URL is fetched (SSRF-safe, cached) |
+| Dynamic Client Registration | Cursor, Codex, Gemini CLI, `mcp-remote`, Claude as fallback | `/register` |
+| Loopback redirects on any port | Claude Code, Codex, Gemini CLI, VS Code, Cursor | `127.0.0.1`, `[::1]` and `localhost` |
+| Refresh token rotation, `invalid_grant` | Claude, ChatGPT | fosite + storage |
+| `iss` in the authorization response (RFC 9207) | recommended by the spec | added to every redirect |
+
+Tokens are bound to the user **and account** that approved the request
+(`auth_session.user_id`, `account_id`, migration
+`015_auth_session_user_account`), so one client such as Claude serves every
+user. The granted `read`/`write` scopes limit the token in the API exactly
+like an API key's scopes, and `offline_access` is granted to clients that
+may refresh, so they get a refresh token.
+
+Redirect URIs of the hosted assistants, for reference:
 
 - Claude (claude.ai, Desktop, mobile): `https://claude.ai/api/mcp/auth_callback`
 - ChatGPT: `https://chatgpt.com/connector_platform_oauth_redirect`
 
-> **Status.** The MCP side of OAuth (discovery, challenge, audience check)
-> is complete in this module. The authorization server endpoints listed
-> above are being added to the root module next; until they ship, use API
-> keys, which every client except the hosted assistants supports.
+### The consent page
+
+The service's front-end owns the sign-in and consent UI (`ConsentURL`):
+
+1. `/oauth/authorize` redirects the browser to
+   `ConsentURL?request=<signed request>`. The request is signed and valid
+   for ten minutes; the server keeps no state.
+2. The page signs the user in as usual, then calls
+   `GET /oauth/authorize/request?request=…` and shows the client name,
+   scopes and resource.
+3. On Allow or Deny it calls `POST /oauth/authorize/decision` with the
+   user's login token (`Authorization: Bearer <JWT>`) and
+   `{"request": "…", "approve": true}`. Only login sessions may decide
+   (`ApproveAuthorizers`, default `jwt`): an API key or an OAuth token
+   cannot approve another client. The account is the session's current
+   account.
+4. The answer is `{"redirect_to": "…"}`; the page sets
+   `window.location` to it, which returns the user to the AI client.
 
 ## Connecting AI clients
 
@@ -287,7 +321,7 @@ bridge in `claude_desktop_config.json`:
 
 Settings → Apps & Connectors → enable developer mode → **Create**, URL
 `https://mcp.example.com/mcp`, authentication **OAuth**. ChatGPT does not
-send custom API keys; it needs the OAuth authorization server.
+send custom API keys; it signs in through the OAuth authorization server.
 
 ### Cursor
 
@@ -434,6 +468,29 @@ auth.OnlyPaths(accountauth.NewDirectTokenAuthorizer(loader, tokens), "/graphql")
 
 The OAuth and JWT authorizers already record the expiry and audience that
 `currentCredential` reports.
+
+For OAuth (claude.ai, ChatGPT and the OAuth flow of every other client),
+serve the authorization server from the API and build the consent page in
+the front-end (see [The consent page](#the-consent-page)):
+
+```go
+authServer, err := authserver.New(authserver.Options{
+	Issuer:     "https://api.example.com",
+	Provider:   oauth2provider, // serverprovider.NewProvider, EnforcePKCEForPublicClients on
+	Storage:    oauth2storage,  // serverprovider.NewDatabaseStorage
+	ConsentURL: "https://app.example.com/oauth/consent",
+	Secret:     requestSigningKey, // 32+ bytes
+	Resources:  []string{"https://mcp.example.com/mcp"},
+})
+handler := authServer.Handler()
+for _, path := range authServer.Paths() {
+	mux.Handle(path, handler) // behind the auth middleware
+}
+```
+
+The example API does this when `OAUTH2_ISSUER`, `OAUTH2_CONSENT_URL` and
+`OAUTH2_RESOURCES` are set. Rate limit `/oauth/register` at the edge:
+registration is open, as MCP clients expect.
 
 ### 2. The MCP server
 

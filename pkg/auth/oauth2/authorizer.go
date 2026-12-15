@@ -72,7 +72,23 @@ func (au *Authorizer[TUser, TAccount]) Authorize(w http.ResponseWriter, r *http.
 		// server check the token was issued for it (currentCredential).
 		ctxsession.SetCredentialAudience(ctx, accessReq.GetGrantedAudience())
 		ctxsession.SetCredentialExpiresAt(ctx, session.AccessTokenExpiresAt)
+		if scopes := credentialScopes(accessReq.GetGrantedScopes()); scopes != nil {
+			ctxsession.SetCredentialScopes(ctx, scopes)
+		}
 	}
 
 	return token, userObj, accountObj, err
+}
+
+// credentialScopes returns the API scopes (read, write) of a grant. Grants
+// that carry none of them, such as the tokens of per-user clients, are not
+// limited by scopes and get nil.
+func credentialScopes(granted []string) []string {
+	var scopes []string
+	for _, scope := range granted {
+		if scope == ctxsession.CredentialScopeRead || scope == ctxsession.CredentialScopeWrite {
+			scopes = append(scopes, scope)
+		}
+	}
+	return scopes
 }

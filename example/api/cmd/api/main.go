@@ -132,7 +132,8 @@ func main() {
 	appinit.InitModelPermissions(permissionManager, deps)
 
 	// Init OAuth2 provider
-	oauth2provider, jwtProvider := appinit.Auth(ctx, conf, masterDatabase, deps)
+	oauth2provider, oauth2storage, jwtProvider := appinit.Auth(ctx, conf, masterDatabase, deps)
+	authServer := appinit.AuthServer(conf, oauth2provider, oauth2storage, loggerObj)
 
 	// Prepare context
 	ctx = ctxlogger.WithLogger(ctx, loggerObj)
@@ -218,6 +219,13 @@ func main() {
 			return ctx
 		},
 		InitWrap: func(mux *chi.Mux) {
+			if authServer != nil {
+				// OAuth for MCP clients: metadata, authorize, token, register
+				handler := authServer.Handler()
+				for _, path := range authServer.Paths() {
+					mux.Handle(path, handler)
+				}
+			}
 			if conf.SocialAuth.Facebook.IsValid() {
 				oa2conf := conf.SocialAuth.Facebook.OAuth2Config("facebook")
 				mux.Handle("/auth/facebook/*",

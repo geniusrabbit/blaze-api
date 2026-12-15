@@ -69,6 +69,10 @@ SYSTEM_STORAGE_DATABASE_SLAVE_CONNECT=postgres://dbuser:password@localhost:5432/
 OAUTH2_SECRET=your-secret-min-32-chars
 OAUTH2_ACCESS_TOKEN_LIFESPAN=1h
 OAUTH2_REFRESH_TOKEN_LIFESPAN=720h
+# Authorization server for MCP clients (optional, see mcp/README.md)
+OAUTH2_ISSUER=https://api.example.com
+OAUTH2_CONSENT_URL=https://app.example.com/oauth/consent
+OAUTH2_RESOURCES=https://mcp.example.com/mcp
 
 # Session
 SESSION_COOKIE_NAME=sessid
@@ -542,6 +546,10 @@ The nested module `github.com/geniusrabbit/blaze-api/mcp` builds an
 service, so AI clients (Claude, ChatGPT, Cursor, VS Code, Codex, Gemini CLI,
 ...) can call the API with the user's own API key or OAuth token. It has its
 own `go.mod`, so services without an MCP server do not depend on it.
+
+Hosted assistants (claude.ai, ChatGPT) sign in with OAuth: the API serves
+the authorization server with `pkg/auth/oauth2/authserver` (metadata, PKCE,
+consent, token rotation, dynamic registration, client metadata documents).
 
 The API side needs three opt-ins: the `currentCredential` query
 (`repository/account/delivery/graphql/account_credential`), stable error
