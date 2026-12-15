@@ -510,3 +510,18 @@ func TestNewValidatesOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestClientAssertionsAreRefused(t *testing.T) {
+	env := newTestEnv(t)
+	form := url.Values{
+		"grant_type":            {"client_credentials"},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion":      {"eyJhbGciOiJSUzI1NiJ9.e30.x"},
+	}
+	for _, path := range []string{"/oauth/token", "/oauth/revoke"} {
+		response := env.do(http.MethodPost, path, form.Encode(), "application/x-www-form-urlencoded")
+		if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "invalid_client") {
+			t.Errorf("%s: %d %s", path, response.Code, response.Body.String())
+		}
+	}
+}
