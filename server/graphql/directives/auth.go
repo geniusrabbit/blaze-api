@@ -11,7 +11,7 @@ import (
 // Auth directive checks that user is authenticated
 func Auth(ctx context.Context, obj any, next graphql.Resolver) (any, error) {
 	if session.User(ctx).IsAnonymous() {
-		return nil, errAuthorizationRequired
+		return nil, codedError(ErrorCodeUnauthenticated, errAuthorizationRequired)
 	}
 	return next(ctx)
 }

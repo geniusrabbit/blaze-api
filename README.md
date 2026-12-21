@@ -69,6 +69,10 @@ SYSTEM_STORAGE_DATABASE_SLAVE_CONNECT=postgres://dbuser:password@localhost:5432/
 OAUTH2_SECRET=your-secret-min-32-chars
 OAUTH2_ACCESS_TOKEN_LIFESPAN=1h
 OAUTH2_REFRESH_TOKEN_LIFESPAN=720h
+# Authorization server for MCP clients (optional, see mcp/README.md)
+OAUTH2_ISSUER=https://api.example.com
+OAUTH2_CONSENT_URL=https://app.example.com/oauth/consent
+OAUTH2_RESOURCES=https://mcp.example.com/mcp
 
 # Session
 SESSION_COOKIE_NAME=sessid
@@ -534,6 +538,25 @@ Directives: generated.DirectiveRoot{
 - Concurrent misses of one key run the resolver once.
 - The key is the session user, account and API key scopes, then `Type.field`, all its arguments and, for a field of an object, the object's `ID`. `fields: ["id", ".AccountID"]` keys only by the listed arguments, query variables or (with a leading `.`) parent fields; `key` is a template with `{field}` placeholders.
 - `directives.CacheData` still works with a client put in the request context (`gqlapicache.WithGqlApiCache`), L2 only.
+
+## MCP server (`mcp/`)
+
+The nested module `github.com/geniusrabbit/blaze-api/mcp` builds an
+[MCP](https://modelcontextprotocol.io) server in front of a blaze-api
+service, so AI clients (Claude, ChatGPT, Cursor, VS Code, Codex, Gemini CLI,
+...) can call the API with the user's own API key or OAuth token. It has its
+own `go.mod`, so services without an MCP server do not depend on it.
+
+Hosted assistants (claude.ai, ChatGPT) sign in with OAuth: the API serves
+the authorization server with `pkg/auth/oauth2/authserver` (metadata, PKCE,
+consent, token rotation, dynamic registration, client metadata documents).
+
+The API side needs three opt-ins: the `currentCredential` query
+(`repository/account/delivery/graphql/account_credential`), stable error
+codes (`srv.SetErrorPresenter(directives.ErrorPresenter)`) and, usually,
+API keys limited to `/graphql` with `auth.OnlyPaths`. See
+[mcp/README.md](mcp/README.md) for the architecture, the authorization
+methods and connection snippets for each client.
 
 ## Development
 

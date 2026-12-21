@@ -145,7 +145,7 @@ func (s *storageSuite) TestAuthorizationCodeToAccessTokenFlow() {
 func (s *storageSuite) expectAuthSessionInsert(accessToken, requestID string) {
 	var got []driver.Value
 	cap := captureArg{dst: &got}
-	args := make([]driver.Value, 17) // 17 columns including updated_at
+	args := make([]driver.Value, 19) // 19 columns including user_id, account_id and updated_at
 	for i := range args {
 		args[i] = cap
 	}

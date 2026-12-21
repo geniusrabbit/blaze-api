@@ -68,6 +68,8 @@ func GraphQL(provider *jwt.Provider, options option.Usecase, queryLimits limits.
 		Cache: lru.New[string](100),
 	})
 	srv.SetRecoverFunc(recoverHandler)
+	// extensions.code on errors: clients such as the MCP server branch on it
+	srv.SetErrorPresenter(directives.ErrorPresenter)
 
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		span, ctx := opentracing.StartSpanFromContext(r.Context(), "graphql.request")

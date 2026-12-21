@@ -10,6 +10,7 @@ import (
 	"github.com/geniusrabbit/blaze-api/pkg/auth/oauth2/serverprovider"
 	"github.com/geniusrabbit/blaze-api/pkg/auth/tokenextractor"
 	"github.com/geniusrabbit/blaze-api/pkg/context/ctxlogger"
+	ctxsession "github.com/geniusrabbit/blaze-api/pkg/context/session"
 	"github.com/geniusrabbit/blaze-api/repository/account"
 	"github.com/geniusrabbit/blaze-api/repository/user"
 )
@@ -66,6 +67,28 @@ func (au *Authorizer[TUser, TAccount]) Authorize(w http.ResponseWriter, r *http.
 
 	session := accessReq.GetSession().(*serverprovider.Session)
 	userObj, accountObj, err := au.accounts.GetByToken(ctx, session.AccessToken)
+	if err == nil {
+		// The audience (RFC 8707) lets a resource server such as the MCP
+		// server check the token was issued for it (currentCredential).
+		ctxsession.SetCredentialAudience(ctx, accessReq.GetGrantedAudience())
+		ctxsession.SetCredentialExpiresAt(ctx, session.AccessTokenExpiresAt)
+		if scopes := credentialScopes(accessReq.GetGrantedScopes()); scopes != nil {
+			ctxsession.SetCredentialScopes(ctx, scopes)
+		}
+	}
 
 	return token, userObj, accountObj, err
+}
+
+// credentialScopes returns the API scopes (read, write) of a grant. Grants
+// that carry none of them, such as the tokens of per-user clients, are not
+// limited by scopes and get nil.
+func credentialScopes(granted []string) []string {
+	var scopes []string
+	for _, scope := range granted {
+		if scope == ctxsession.CredentialScopeRead || scope == ctxsession.CredentialScopeWrite {
+			scopes = append(scopes, scope)
+		}
+	}
+	return scopes
 }

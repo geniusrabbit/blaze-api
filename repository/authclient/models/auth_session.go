@@ -18,6 +18,12 @@ type AuthSession struct {
 	Username string `db:"username"`
 	Subject  string `db:"subject"`
 
+	// UserID and AccountID the grant belongs to. Zero means the owner of
+	// the client (per-user clients); third-party clients that many users
+	// sign in to set them on every session.
+	UserID    uint64 `db:"user_id"`
+	AccountID uint64 `db:"account_id"`
+
 	RequestID string `db:"request_id"`
 
 	// AccessToken is the main access token for the session

@@ -203,6 +203,11 @@ SESSION_DEV_ACCOUNT_ID=1
 ```bash
 OAUTH2_ACCESS_TOKEN_LIFESPAN=1h
 OAUTH2_REFRESH_TOKEN_LIFESPAN=720h
+# OAuth authorization server for MCP clients (Claude, ChatGPT, ...); off unless
+# OAUTH2_ISSUER and OAUTH2_CONSENT_URL are set. See mcp/README.md.
+OAUTH2_ISSUER=https://api.example.com
+OAUTH2_CONSENT_URL=https://app.example.com/oauth/consent
+OAUTH2_RESOURCES=https://mcp.example.com/mcp
 SESSION_COOKIE_NAME=sessid
 SESSION_LIFETIME=1h
 PERMISSIONS_CACHE_LIFETIME=10s

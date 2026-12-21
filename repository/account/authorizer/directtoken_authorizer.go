@@ -91,6 +91,9 @@ func (au *DirectTokenAuthorizer[TUser, TAccount]) Authorize(w http.ResponseWrite
 		return "", zeroUser, zeroAccount, fmt.Errorf("%w: direct access token owner: %w", auth.ErrAuthorizationUnavailable, err)
 	}
 	session.SetCredentialScopes(ctx, tokenObject.Scopes)
+	if tokenObject.ExpiresAt.Valid {
+		session.SetCredentialExpiresAt(ctx, tokenObject.ExpiresAt.V)
+	}
 	return token, userObject, accountObject, nil
 }
 
