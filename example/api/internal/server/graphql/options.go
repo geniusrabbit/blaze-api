@@ -31,6 +31,11 @@ func WithUserAccountResolvers[TUser user.Model, TAccount account.Model](
 	return wiring.WithUserAccountResolvers(provider, users, auth, accounts, members)
 }
 
+// WithPasswordlessHandlers re-exports wiring.WithPasswordlessHandlers.
+func WithPasswordlessHandlers(codes wiring.LoginCodeHandler, passkeys wiring.PasskeyHandler) wiring.Option {
+	return wiring.WithPasswordlessHandlers(codes, passkeys)
+}
+
 // Apply applies opts to cfg and returns it.
 func Apply(opts Options, cfg *OptionsConfig) *OptionsConfig {
 	return wiring.Apply(opts, cfg)

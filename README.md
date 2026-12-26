@@ -16,6 +16,7 @@ Blaze-API is a foundational template for building and deploying APIs in Go. It p
 - [x] GraphQL API: Integrated GraphQL support for building flexible APIs.
 - [x] OAuth2: Server and client support with remote authorization.
 - [x] Social auth: Facebook OAuth2 login out of the box (Google, LinkedIn, X.com ready to configure).
+- [x] Passwordless login: One-time email codes and passkeys (WebAuthn).
 - [x] Object history log: Track all mutations with a per-request message.
 - [x] Auth clients: OAuth2 client management (token issuance, revocation).
 - [x] Direct access tokens: Long-lived tokens for service-to-service auth.
@@ -179,6 +180,32 @@ The framework is meant to be safe by default; most of these can be tuned, few sh
 | Social login | signed, browser-bound OAuth2 `state`; `redirect` only to allowed URLs (`rest.WithAllowedRedirectURLs`); linking to the logged-in user requires the `Authorization` header; provider tokens are never returned by GraphQL |
 | Passwords | bcrypt over HMAC-SHA256, any length; reset tokens from `crypto/rand`; login and reset don't reveal whether an email is registered |
 | Debug | off unless `DEBUG=true`; the config dump masks secrets; tokens are never logged |
+
+### Passwordless login (optional)
+
+Two schema extensions, wired in [`example/api/cmd/api/appinit/passwordless.go`](example/api/cmd/api/appinit/passwordless.go). Both return the same `SessionToken` as `login`.
+
+**Email code** (`repository/logincode`, migration `017`): `requestLoginCode(email)` sends a 6-digit code, `loginByCode(challengeID, code)` checks it.
+
+- Needs a messanger in the context (`messanger.WithMessanger`) with the template `user.login-code` (`email`, `code`, `expires_at`).
+- `Config.Provision` creates the user of a new email after the code is confirmed. Without it only existing users can log in, and the answer doesn't reveal whether the email is registered.
+- A code lives 10 minutes, works once and takes 5 attempts; an email gets 5 codes per hour. Limit the requests per IP in front of the API as well: anyone can use up the codes of someone else's email.
+
+**Passkeys** (`repository/passkey`, migration `018`): `beginPasskeyRegistration` / `finishPasskeyRegistration` for a logged-in user, `beginPasskeyLogin` / `finishPasskeyLogin` for everyone, `listMyPasskeys`, `deleteMyPasskey`.
+
+```js
+const {challengeID, options} = await beginPasskeyLogin()
+const credential = await navigator.credentials.get({
+  publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey),
+})
+await finishPasskeyLogin({challengeID, response: credential.toJSON()})
+```
+
+- `RPID` is the domain passkeys are bound to. **Choose it once**: after a change the registered passkeys stop working.
+- The device must confirm the user (biometrics or PIN). Only JWT login sessions can manage passkeys, not API keys or OAuth clients.
+- With a messanger the user gets `user.passkey-added` (`email`, `name`) for every new passkey.
+
+Leave the service tables out of the history: `gormlog.WithIgnoredTables("auth_login_code", "auth_passkey_challenge")`.
 
 ### Registering permissions for a domain model
 
