@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"mime"
 	"net/http"
 	"time"
 
@@ -51,9 +52,15 @@ func (server *Server) revoke(writer http.ResponseWriter, request *http.Request) 
 // (private_key_jwt), which this server does not offer. fosite parses such
 // assertions with go-jose v3, whose parser can panic on crafted input
 // (GO-2026-6810, GO-2026-6812, GO-2026-6813, no fixed v3 release), so they
-// are refused before fosite sees them.
+// are refused before fosite sees them. Only URL-encoded bodies are accepted
+// (RFC 6749, RFC 7009): fosite also reads multipart ones, which ParseForm
+// skips, so an assertion in a multipart body would go unnoticed here.
 func refuseClientAssertion(writer http.ResponseWriter, request *http.Request) bool {
-	if err := request.ParseForm(); err != nil {
+	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
+	if err == nil {
+		err = request.ParseForm()
+	}
+	if err != nil || mediaType != "application/x-www-form-urlencoded" {
 		writeError(writer, http.StatusBadRequest, "invalid_request", "The body must be form-encoded.")
 		return true
 	}
