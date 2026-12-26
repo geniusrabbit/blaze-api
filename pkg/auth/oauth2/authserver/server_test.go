@@ -1,11 +1,13 @@
 package authserver
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -521,6 +523,32 @@ func TestClientAssertionsAreRefused(t *testing.T) {
 	for _, path := range []string{"/oauth/token", "/oauth/revoke"} {
 		response := env.do(http.MethodPost, path, form.Encode(), "application/x-www-form-urlencoded")
 		if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "invalid_client") {
+			t.Errorf("%s: %d %s", path, response.Code, response.Body.String())
+		}
+	}
+}
+
+// fosite reads multipart bodies too, so they must not carry an assertion
+// past the check.
+func TestMultipartBodiesAreRefused(t *testing.T) {
+	env := newTestEnv(t)
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for name, value := range map[string]string{
+		"grant_type":            "client_credentials",
+		"client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+		"client_assertion":      "eyJhbGciOiJSUzI1NiJ9.e30.x",
+	} {
+		if err := form.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/oauth/token", "/oauth/revoke"} {
+		response := env.do(http.MethodPost, path, body.String(), form.FormDataContentType())
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_request") {
 			t.Errorf("%s: %d %s", path, response.Code, response.Body.String())
 		}
 	}
