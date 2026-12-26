@@ -69,6 +69,8 @@ models:
     model: github.com/geniusrabbit/blaze-api/server/graphql/types.UUID
   ID64:
     model: github.com/geniusrabbit/blaze-api/server/graphql/types.ID64
+  MoneyAmount:
+    model: github.com/geniusrabbit/blaze-api/server/graphql/types.MoneyAmount
   ## Account and User types (extended in example/models)
   UserConnection:
     model: github.com/geniusrabbit/blaze-api/example/api/internal/server/graphql/connectors.UserConnection

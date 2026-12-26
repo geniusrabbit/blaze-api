@@ -433,6 +433,14 @@ Each mock package carries the directive:
 //go:generate mockgen -source=../repository.go -destination=../mocks/repository.go
 ```
 
+### Money
+
+[`pkg/money.Amount`](pkg/money/amount.go) is an exact amount in millionths of a currency: `BIGINT` in the database, a decimal string (`"12.5"`) in JSON and in the GraphQL scalar `MoneyAmount`. `Add`, `Sub` and `MulDiv` return an error instead of overflowing. The currency is stored next to the amount.
+
+```go
+cost, err := pricePerGB.MulDiv(bytes, 1e9, money.RoundHalfEven)
+```
+
 ## Extending the GraphQL API
 
 ### Minimal base schema + `extend type` (recommended)
