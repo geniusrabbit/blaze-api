@@ -13,7 +13,7 @@ import (
 )
 
 // Scale is the number of units in one whole of a currency: an amount has 6
-// digits after the point, enough for prices per megabyte or per minute.
+// digits after the point, enough for small unit prices.
 const (
 	Scale      = 1_000_000
 	fracDigits = 6
@@ -110,8 +110,8 @@ const (
 	RoundHalfEven
 )
 
-// MulDiv returns a * num / den, rounded once at the end. For example, the
-// price of the traffic is pricePerGB.MulDiv(bytes, 1e9, money.RoundHalfEven).
+// MulDiv returns a * num / den, rounded once at the end. For example, a
+// 7.5% fee is amount.MulDiv(75, 1000, money.RoundHalfEven).
 func (a Amount) MulDiv(num, den int64, rounding Rounding) (Amount, error) {
 	if den == 0 {
 		return 0, fmt.Errorf("%w: division by zero", ErrInvalidAmount)

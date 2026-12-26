@@ -76,8 +76,6 @@ models:
     model: github.com/geniusrabbit/blaze-api/server/graphql/types.UUID
   ID64:
     model: github.com/geniusrabbit/blaze-api/server/graphql/types.ID64
-  MoneyAmount:
-    model: github.com/geniusrabbit/blaze-api/server/graphql/types.MoneyAmount
   # Models
   Page:
     model: github.com/geniusrabbit/blaze-api/server/graphql/models.Page

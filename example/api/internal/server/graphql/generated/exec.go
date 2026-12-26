@@ -2871,11 +2871,6 @@ scalar NullableJSON
 scalar UUID
 scalar ID64
 
-"""
-Exact amount of money as a decimal string with up to 6 digits after the point: "12.5"
-"""
-scalar MoneyAmount
-
 schema {
   query: Query
   mutation: Mutation
