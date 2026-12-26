@@ -353,6 +353,52 @@ func TestHistoryLogErrors(t *testing.T) {
 	}
 }
 
+// A service may run the new version before migration 016.
+func TestHistoryLogWithoutChangesColumn(t *testing.T) {
+	t.Parallel()
+
+	for _, strict := range []bool{true, false} {
+		t.Run(fmt.Sprintf("strict=%v", strict), func(t *testing.T) {
+			var opts []Option
+			if strict {
+				opts = append(opts, WithStrict())
+			}
+			db := newLogDB(t, opts...)
+			must(t, db.Migrator().DropColumn(&historylogModels.HistoryAction{}, changesColumn))
+
+			item := &logItem{Name: "a"}
+			must(t, db.Create(item).Error)
+			must(t, db.Transaction(func(tx *gorm.DB) error {
+				return tx.Model(item).Update("name", "b").Error
+			}))
+			rows := historyRows(t, db)
+			if len(rows) != 2 || rows[1].DataMap()["name"] != "b" || rows[1].ChangesMap() != nil {
+				t.Fatalf("history = %+v", rows)
+			}
+		})
+	}
+}
+
+// The column is noticed without a restart.
+func TestHistoryLogFindsChangesColumnLater(t *testing.T) {
+	t.Parallel()
+
+	db := newLogDB(t)
+	must(t, db.Migrator().DropColumn(&historylogModels.HistoryAction{}, changesColumn))
+	l := &recorder{config: newConfig(nil)}
+	if l.changesSupported(db, db) {
+		t.Fatal("the column doesn't exist")
+	}
+	must(t, db.Migrator().AddColumn(&historylogModels.HistoryAction{}, changesColumn))
+	if l.changesSupported(db, db) {
+		t.Fatal("checked again too early")
+	}
+	l.nextCheckAt.Store(0)
+	if !l.changesSupported(db, db) {
+		t.Fatal("the column was not found")
+	}
+}
+
 func TestHistoryLogIgnoredTables(t *testing.T) {
 	t.Parallel()
 

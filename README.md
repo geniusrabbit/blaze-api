@@ -465,7 +465,13 @@ The entry is written in the transaction of the statement, before its commit. Upd
 
 Columns that look like credentials (password, secret, token, hash, ...) are redacted by name. The struct tag overrides it: `historylog:"redact"` hides the values, `historylog:"-"` leaves the column out completely, `historylog:"allow"` stores a column with a false-positive name.
 
-Each logged update costs two extra `SELECT`s by primary key and an `INSERT`, a delete one `SELECT` and an `INSERT`. Apply migration `016_history_actions_changes` **before** deploying this version: without the `changes` column no history can be written.
+Each logged update costs two extra `SELECT`s by primary key and an `INSERT`, a delete one `SELECT` and an `INSERT`.
+
+**Upgrading from v0.5.2 or older:**
+
+- Apply migration `016_history_actions_changes` to store the old and new values. Until then the history is written without them, with a warning in the log.
+- `data` of an update is now the whole stored row, not only the fields set in the model. Updates by condition and join tables get entries too, so expect more rows.
+- The exported function `gormlog.Log` is gone: use `gormlog.Register`.
 
 ### Mock generation
 
