@@ -85,9 +85,23 @@ var dummyPasswordHash = sync.OnceValue(func() string {
 // Resolver exposes the login mutation for consumers that extend the schema
 // with account_login/login.graphql.
 type Resolver[TUser userpkg.Model, TAccount account.Model] struct {
+	*SessionIssuer[TUser, TAccount]
+	userLogin LoginPasswordAuth[TUser]
+}
+
+// SessionIssuer creates the session token of an authenticated user. It is
+// shared by all login methods.
+type SessionIssuer[TUser userpkg.Model, TAccount account.Model] struct {
 	provider    *jwt.Provider
-	userLogin   LoginPasswordAuth[TUser]
 	accountRepo account.SessionRepository[TUser, TAccount]
+}
+
+// NewSessionIssuer returns the issuer of JWT sessions.
+func NewSessionIssuer[TUser userpkg.Model, TAccount account.Model](
+	provider *jwt.Provider,
+	accountRepo account.SessionRepository[TUser, TAccount],
+) *SessionIssuer[TUser, TAccount] {
+	return &SessionIssuer[TUser, TAccount]{provider: provider, accountRepo: accountRepo}
 }
 
 // New wraps an existing AuthResolver to serve the login mutation.
@@ -96,7 +110,10 @@ func New[TUser userpkg.Model, TAccount account.Model](
 	userLogin LoginPasswordAuth[TUser],
 	accountRepo account.SessionRepository[TUser, TAccount],
 ) *Resolver[TUser, TAccount] {
-	return &Resolver[TUser, TAccount]{provider: provider, userLogin: userLogin, accountRepo: accountRepo}
+	return &Resolver[TUser, TAccount]{
+		SessionIssuer: NewSessionIssuer(provider, accountRepo),
+		userLogin:     userLogin,
+	}
 }
 
 // Login resolves mutation { login(email, password, accountID) }.
@@ -111,6 +128,12 @@ func (r *Resolver[TUser, TAccount]) Login(ctx context.Context, login, password s
 	if err != nil {
 		return nil, err
 	}
+	return r.IssueSession(ctx, user, accID)
+}
+
+// IssueSession creates the session token of the user, whose identity must be
+// already verified. accID is optional: 0 means the user's default account.
+func (r *SessionIssuer[TUser, TAccount]) IssueSession(ctx context.Context, user TUser, accID uint64) (*gqlmodels.SessionToken, error) {
 	if userpkg.SessionRejected(user) {
 		return nil, errAuthorizationRequired
 	}
@@ -131,7 +154,7 @@ func (r *Resolver[TUser, TAccount]) Login(ctx context.Context, login, password s
 	return r.sessionTokenFromAccount(user, acc, token, expiresAt)
 }
 
-func (r *Resolver[TUser, TAccount]) sessionTokenFromAccount(
+func (r *SessionIssuer[TUser, TAccount]) sessionTokenFromAccount(
 	user TUser,
 	acc TAccount,
 	token string,
@@ -158,7 +181,7 @@ func (r *Resolver[TUser, TAccount]) sessionTokenFromAccount(
 	}, nil
 }
 
-func (r *Resolver[TUser, TAccount]) accountForUser(ctx context.Context, user TUser, accountID uint64) (TAccount, error) {
+func (r *SessionIssuer[TUser, TAccount]) accountForUser(ctx context.Context, user TUser, accountID uint64) (TAccount, error) {
 	var zero TAccount
 	accounts, err := r.accountRepo.FetchList(ctx,
 		&account.Filter{

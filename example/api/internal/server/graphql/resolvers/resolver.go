@@ -18,6 +18,8 @@ type Resolver struct {
 	users             wiring.UserQueryResolver
 	accAuth           accountgraphql.AuthQueryHandler
 	loginHandler      wiring.EmailPasswordLoginHandler
+	loginCodes        wiring.LoginCodeHandler
+	passkeys          wiring.PasskeyHandler
 	accounts          wiring.AccountQueryHandler
 	members           accountgraphql.MemberQueryHandler
 	socAccounts       *socialaccountgraphql.QueryResolver
@@ -38,6 +40,8 @@ func NewResolver(
 	userHandler wiring.UserQueryResolver,
 	authHandler accountgraphql.AuthQueryHandler,
 	loginHandler wiring.EmailPasswordLoginHandler,
+	loginCodes wiring.LoginCodeHandler,
+	passkeys wiring.PasskeyHandler,
 	accountHandler wiring.AccountQueryHandler,
 	memberHandler accountgraphql.MemberQueryHandler,
 ) *Resolver {
@@ -45,6 +49,8 @@ func NewResolver(
 		users:             userHandler,
 		accAuth:           authHandler,
 		loginHandler:      loginHandler,
+		loginCodes:        loginCodes,
+		passkeys:          passkeys,
 		accounts:          accountHandler,
 		members:           memberHandler,
 		socAccounts:       socialaccountgraphql.NewDefaultQueryResolver(),

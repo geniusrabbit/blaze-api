@@ -37,5 +37,7 @@ strip_schema_decl "$REPO_ROOT/repository/option/migrations/schema.hcl" "$OUT/opt
 strip_schema_decl "$REPO_ROOT/repository/directaccesstoken/migrations/schema.hcl" "$OUT/directaccesstoken.hcl"
 strip_schema_decl "$REPO_ROOT/repository/authclient/migrations/schema.hcl" "$OUT/authclient.hcl"
 strip_schema_decl "$REPO_ROOT/repository/socialaccount/migrations/schema.hcl" "$OUT/socialaccount.hcl"
+strip_schema_decl "$REPO_ROOT/repository/logincode/migrations/schema.hcl" "$OUT/logincode.hcl"
+strip_schema_decl "$REPO_ROOT/repository/passkey/migrations/schema.hcl" "$OUT/passkey.hcl"
 
 echo "Assembled combined app schema into $(pwd)/$OUT/"

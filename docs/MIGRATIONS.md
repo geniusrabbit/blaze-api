@@ -62,6 +62,8 @@ no separate Atlas project file (`atlas.hcl`) per domain; see
 |---|---|---|
 | `rbac` | [`repository/rbac/migrations`](../repository/rbac/migrations) | Self-contained: no generics, no consumer-side trait overrides. |
 | `historylog` | [`repository/historylog/migrations`](../repository/historylog/migrations) | Self-contained. |
+| `logincode` | [`repository/logincode/migrations`](../repository/logincode/migrations) | Self-contained. |
+| `passkey` | [`repository/passkey/migrations`](../repository/passkey/migrations) | Self-contained. |
 | `option` | [`repository/option/migrations`](../repository/option/migrations) | Self-contained. |
 | `directaccesstoken` | [`repository/directaccesstoken/migrations`](../repository/directaccesstoken/migrations) | Self-contained. |
 | `authclient` | [`repository/authclient/migrations`](../repository/authclient/migrations) | Self-contained. |
@@ -251,6 +253,8 @@ repository/option
 repository/directaccesstoken
 repository/authclient
 repository/socialaccount
+repository/logincode
+repository/passkey
 example/api/migrations/atlas
 ```
 

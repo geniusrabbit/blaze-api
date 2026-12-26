@@ -1,0 +1,68 @@
+"""
+A passkey of the current user
+"""
+type Passkey {
+  ID: ID64!
+  name: String!
+  createdAt: Time!
+  lastUsedAt: Time
+}
+
+"""
+A started registration or login with a passkey
+"""
+type PasskeyCeremony {
+  """
+  Pass it to the finish mutation together with the answer of the authenticator
+  """
+  challengeID: UUID!
+
+  """
+  Argument of navigator.credentials.create or navigator.credentials.get:
+  {"publicKey": {...}}. Binary values are base64url encoded
+  """
+  options: JSON!
+}
+
+extend type Query {
+  """
+  List passkeys of the current user
+  """
+  listMyPasskeys: [Passkey!]! @auth
+}
+
+extend type Mutation {
+  """
+  Start adding a passkey to the current user
+  """
+  beginPasskeyRegistration: PasskeyCeremony! @auth
+
+  """
+  Finish adding a passkey. The response is PublicKeyCredential.toJSON()
+  """
+  finishPasskeyRegistration(
+    challengeID: UUID!
+    response: JSON!
+    name: String
+  ): Passkey! @auth
+
+  """
+  Delete a passkey of the current user
+  """
+  deleteMyPasskey(ID: ID64!): StatusResponse! @auth
+
+  """
+  Start a login with a passkey
+  """
+  beginPasskeyLogin: PasskeyCeremony!
+
+  """
+  Finish the login. The response is PublicKeyCredential.toJSON().
+  accountID is optional — omit to use the user's default account.
+  """
+  finishPasskeyLogin(
+    challengeID: UUID!
+    response: JSON!
+    accountID: ID64
+  ): SessionToken!
+}
