@@ -48,6 +48,10 @@ table "history_actions" {
     null = false
     type = jsonb
   }
+  column "changes" {
+    null = true
+    type = jsonb
+  }
   column "action_at" {
     null = false
     type = timestamp
