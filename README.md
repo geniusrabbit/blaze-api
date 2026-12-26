@@ -481,6 +481,26 @@ Each mock package carries the directive:
 //go:generate mockgen -source=../repository.go -destination=../mocks/repository.go
 ```
 
+### Money
+
+[`pkg/money.Amount`](pkg/money/amount.go) is an exact amount in millionths of a currency: `BIGINT` in the database, a decimal string (`"12.5"`) in JSON. `Add`, `Sub` and `MulDiv` return an error instead of overflowing. The currency is stored next to the amount.
+
+```go
+fee, err := amount.MulDiv(75, 1000, money.RoundHalfEven) // 7.5%
+```
+
+The GraphQL scalar is opt-in. Declare it in the schema of your service and map it in its `gqlgen.yml`:
+
+```graphql
+scalar MoneyAmount
+```
+
+```yaml
+models:
+  MoneyAmount:
+    model: github.com/geniusrabbit/blaze-api/server/graphql/types.MoneyAmount
+```
+
 ## Extending the GraphQL API
 
 ### Minimal base schema + `extend type` (recommended)
