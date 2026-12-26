@@ -208,6 +208,11 @@ OAUTH2_REFRESH_TOKEN_LIFESPAN=720h
 OAUTH2_ISSUER=https://api.example.com
 OAUTH2_CONSENT_URL=https://app.example.com/oauth/consent
 OAUTH2_RESOURCES=https://mcp.example.com/mcp
+# Passkeys; off unless PASSKEY_RP_ID is set. The domain can't be changed later:
+# the registered passkeys are bound to it.
+PASSKEY_RP_ID=example.com
+PASSKEY_RP_NAME=Example
+PASSKEY_ORIGINS=https://app.example.com
 SESSION_COOKIE_NAME=sessid
 SESSION_LIFETIME=1h
 PERMISSIONS_CACHE_LIFETIME=10s

@@ -123,7 +123,9 @@ func main() {
 	fatalError(err, "connect to database")
 
 	// Register callback for history log (only for modifications)
-	fatalError(gormlog.Register(masterDatabase), "register history log")
+	fatalError(gormlog.Register(masterDatabase,
+		gormlog.WithIgnoredTables("auth_login_code", "auth_passkey_challenge"),
+	), "register history log")
 
 	deps := appinit.NewDeps()
 
@@ -211,6 +213,7 @@ func main() {
 				accountlogin.NewEmailPasswordLogin(deps.UserModule.Repo, deps.UserModule.Repo),
 				deps.AccountRepo,
 			),
+			appinit.Passwordless(conf, jwtProvider, deps),
 		},
 		ContextWrap: func(ctx context.Context) context.Context {
 			ctx = ctxlogger.WithLogger(ctx, loggerObj)

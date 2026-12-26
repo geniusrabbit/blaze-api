@@ -27,6 +27,8 @@ COPY repository/option/migrations/schema.hcl repository/option/migrations/schema
 COPY repository/directaccesstoken/migrations/schema.hcl repository/directaccesstoken/migrations/schema.hcl
 COPY repository/authclient/migrations/schema.hcl repository/authclient/migrations/schema.hcl
 COPY repository/socialaccount/migrations/schema.hcl repository/socialaccount/migrations/schema.hcl
+COPY repository/logincode/migrations/schema.hcl repository/logincode/migrations/schema.hcl
+COPY repository/passkey/migrations/schema.hcl repository/passkey/migrations/schema.hcl
 COPY example/api/migrations/atlas/migrations/schema.hcl example/api/migrations/atlas/migrations/schema.hcl
 COPY example/api/migrations/atlas-app/ example/api/migrations/atlas-app/
 

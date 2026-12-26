@@ -1,0 +1,25 @@
+"""
+A login code sent by email
+"""
+type LoginCodeChallenge {
+  """
+  Pass it to loginByCode together with the code from the email
+  """
+  challengeID: UUID!
+
+  expiresAt: Time!
+}
+
+extend type Mutation {
+  """
+  Send a one-time login code to the email.
+  The answer is the same whether the email is registered or not
+  """
+  requestLoginCode(email: String!): LoginCodeChallenge!
+
+  """
+  Login with the code from the email.
+  accountID is optional — omit to use the user's default account.
+  """
+  loginByCode(challengeID: UUID!, code: String!, accountID: ID64): SessionToken!
+}

@@ -182,6 +182,18 @@ type oauth2Config struct {
 	CacheLifetime time.Duration `json:"cache_lifetime" yaml:"cache_lifetime" env:"OAUTH2_CACHE_LIFETIME"`
 }
 
+type passkeyConfig struct {
+	// RPID is the domain passkeys are bound to, e.g. example.com. It turns
+	// passkeys on; after a change the registered ones stop working.
+	RPID string `json:"rp_id" yaml:"rp_id" env:"PASSKEY_RP_ID"`
+
+	// RPName is the service name shown to the user.
+	RPName string `json:"rp_name" yaml:"rp_name" env:"PASSKEY_RP_NAME" default:"Example API"`
+
+	// Origins is a comma-separated list of the front-end origins, e.g. https://app.example.com.
+	Origins string `json:"origins" yaml:"origins" env:"PASSKEY_ORIGINS"`
+}
+
 type permissionConfig struct {
 	RoleCacheLifetime time.Duration `json:"role_cache_lifetime" yaml:"role_cache_lifetime" env:"PERMISSIONS_CACHE_LIFETIME" default:"10s"`
 }
@@ -220,6 +232,7 @@ type ConfigType struct {
 	Superuser   superuserConfig  `json:"superuser" yaml:"superuser"`
 	SocialAuth  socialAuthConfig `json:"social_auth" yaml:"social_auth"`
 	OAuth2      oauth2Config     `json:"oauth2" yaml:"oauth2"`
+	Passkey     passkeyConfig    `json:"passkey" yaml:"passkey"`
 	Permissions permissionConfig `json:"permissions" yaml:"permissions"`
 }
 

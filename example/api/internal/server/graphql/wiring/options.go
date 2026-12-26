@@ -19,6 +19,9 @@ type OptionsConfig struct {
 	LoginHandler   accountgraphql.AccountLoginHandler
 	AccountHandler AccountQueryHandler
 	MemberHandler  accountgraphql.MemberQueryHandler
+
+	LoginCodeHandler LoginCodeHandler
+	PasskeyHandler   PasskeyHandler
 }
 
 // Option is a functional option applied to OptionsConfig.

@@ -35,6 +35,8 @@ func GraphQL(provider *jwt.Provider, options option.Usecase, queryLimits limits.
 				cfg.UserHandler,
 				cfg.AuthHandler,
 				cfg.LoginHandler,
+				cfg.LoginCodeHandler,
+				cfg.PasskeyHandler,
 				cfg.AccountHandler,
 				cfg.MemberHandler,
 			),

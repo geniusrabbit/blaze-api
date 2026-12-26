@@ -297,6 +297,13 @@ type InviteMemberInput struct {
 	IsAdmin bool `json:"isAdmin"`
 }
 
+// A login code sent by email
+type LoginCodeChallenge struct {
+	// Pass it to loginByCode together with the code from the email
+	ChallengeID uuid.UUID `json:"challengeID"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+}
+
 // Account Member represents a member of the account
 type Member struct {
 	// The primary key of the Member
@@ -391,6 +398,23 @@ type OptionPayload struct {
 	Name string `json:"name"`
 	// Option value
 	Option *Option `json:"option,omitempty"`
+}
+
+// A passkey of the current user
+type Passkey struct {
+	ID         uint64     `json:"ID"`
+	Name       string     `json:"name"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+}
+
+// A started registration or login with a passkey
+type PasskeyCeremony struct {
+	// Pass it to the finish mutation together with the answer of the authenticator
+	ChallengeID uuid.UUID `json:"challengeID"`
+	// Argument of navigator.credentials.create or navigator.credentials.get:
+	// {"publicKey": {...}}. Binary values are base64url encoded
+	Options types.JSON `json:"options"`
 }
 
 type Query struct {
