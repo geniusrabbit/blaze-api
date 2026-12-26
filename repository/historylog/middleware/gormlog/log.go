@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/demdxx/gocast/v2"
@@ -40,6 +41,9 @@ const (
 	startedTxKey  = "historylog:started_transaction"
 	savepointName = "historylog"
 	commitName    = "gorm:commit_or_rollback_transaction"
+
+	changesColumn       = "changes"
+	columnCheckInterval = time.Minute
 
 	insertBatch  = 100
 	maxKeyLength = 255 // history_actions.object_ids
@@ -113,6 +117,33 @@ func inTransaction(cdb *gorm.DB) bool {
 
 type recorder struct {
 	*config
+
+	// The changes column appeared in migration 016. A service that upgrades the
+	// library before its database keeps the history, without the changes.
+	hasChanges  atomic.Bool
+	nextCheckAt atomic.Int64
+}
+
+// changesSupported reports whether history_actions has the changes column. A
+// missing one is looked for again once in a while: no restart is needed after
+// the migration.
+func (l *recorder) changesSupported(cdb, tx *gorm.DB) bool {
+	if l.hasChanges.Load() {
+		return true
+	}
+	now, next := time.Now().UnixNano(), l.nextCheckAt.Load()
+	if now < next {
+		return false
+	}
+	if tx.Migrator().HasColumn(&historylogModels.HistoryAction{}, changesColumn) {
+		l.hasChanges.Store(true)
+		return true
+	}
+	if l.nextCheckAt.CompareAndSwap(next, now+int64(columnCheckInterval)) {
+		ctxlogger.Get(cdb.Statement.Context).Warn(
+			"history log: history_actions has no column \"changes\", old and new values are not stored: apply migration 016_history_actions_changes")
+	}
+	return false
 }
 
 // state is passed from the callback before the statement to the one after it.
@@ -402,6 +433,9 @@ func (l *recorder) write(cdb *gorm.DB, entries []*historylogModels.HistoryAction
 		return
 	}
 	l.isolated(cdb, "write the entries", func(tx *gorm.DB) error {
+		if !l.changesSupported(cdb, tx) {
+			tx = tx.Omit(changesColumn).Session(&gorm.Session{})
+		}
 		for start := 0; start < len(entries); start += insertBatch {
 			batch := entries[start:min(start+insertBatch, len(entries))]
 			if err := tx.Create(&batch).Error; err != nil {
