@@ -419,6 +419,27 @@ gormlog.Register(masterDatabase)
 repo.Delete(ctx, id, historylog.Message("user requested account deletion"))
 ```
 
+An entry has the state of the object in `data` (after a create or an update, before a delete) and, for an update, the modified columns in `changes`:
+
+```json
+{"balance": {"old": 10, "new": 7}, "password": {"old": null, "new": null, "redacted": true}}
+```
+
+The entry is written in the transaction of the statement, before its commit. Updates and deletes by condition get one entry per row, upserts are logged as what they did to each row, and the join tables of associations (such as granted roles) are covered. Raw SQL (`db.Exec`) and cascades of the database are not visible to GORM and leave no history.
+
+`gormlog.Register` accepts options:
+
+| Option | Effect |
+| --- | --- |
+| `gormlog.WithStrict()` | A change whose history can't be written fails and is rolled back. By default the error is only logged |
+| `gormlog.WithMaxRows(n)` | Statements that affect more than `n` rows (1000 by default) get one summary entry |
+| `gormlog.WithIgnoredTables("auth_session")` | No history for the tables |
+| `gormlog.WithRedactedColumns("email")` | The values of the columns are never stored |
+
+Columns that look like credentials (password, secret, token, hash, ...) are redacted by name. The struct tag overrides it: `historylog:"redact"` hides the values, `historylog:"-"` leaves the column out completely, `historylog:"allow"` stores a column with a false-positive name.
+
+Each logged update costs two extra `SELECT`s by primary key and an `INSERT`, a delete one `SELECT` and an `INSERT`. Apply migration `016_history_actions_changes` **before** deploying this version: without the `changes` column no history can be written.
+
 ### Mock generation
 
 Mocks are generated with [mockgen](https://github.com/uber-go/mock) and committed as source code. **Never edit mock files by hand** — regenerate them:

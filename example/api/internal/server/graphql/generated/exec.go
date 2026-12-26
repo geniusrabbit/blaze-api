@@ -167,6 +167,7 @@ type ComplexityRoot struct {
 	HistoryAction struct {
 		AccountID  func(childComplexity int) int
 		ActionAt   func(childComplexity int) int
+		Changes    func(childComplexity int) int
 		Data       func(childComplexity int) int
 		ID         func(childComplexity int) int
 		Message    func(childComplexity int) int
@@ -1002,6 +1003,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.HistoryAction.ActionAt(childComplexity), true
+	case "HistoryAction.changes":
+		if e.ComplexityRoot.HistoryAction.Changes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HistoryAction.Changes(childComplexity), true
 	case "HistoryAction.data":
 		if e.ComplexityRoot.HistoryAction.Data == nil {
 			break
@@ -3560,7 +3567,17 @@ type HistoryAction {
   objectType: String!
   objectID: ID64!
   objectIDs: String!
+
+  """
+  State of the object: after a create or an update, before a delete
+  """
   data: NullableJSON!
+
+  """
+  Columns modified by an update: {"column": {"old": ..., "new": ...}}.
+  Sensitive columns have "redacted": true and no values
+  """
+  changes: NullableJSON
 
   actionAt: Time!
 }
@@ -4881,6 +4898,8 @@ func (ec *executionContext) childFields_HistoryAction(ctx context.Context, field
 		return ec.fieldContext_HistoryAction_objectIDs(ctx, field)
 	case "data":
 		return ec.fieldContext_HistoryAction_data(ctx, field)
+	case "changes":
+		return ec.fieldContext_HistoryAction_changes(ctx, field)
 	case "actionAt":
 		return ec.fieldContext_HistoryAction_actionAt(ctx, field)
 	}
@@ -9150,6 +9169,31 @@ func (ec *executionContext) _HistoryAction_data(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_HistoryAction_data(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HistoryAction", field, false, false, errors.New("field of type NullableJSON does not have child fields"))
+}
+
+func (ec *executionContext) _HistoryAction_changes(ctx context.Context, field graphql.CollectedField, obj *models.HistoryAction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HistoryAction_changes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Changes, nil
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			return ec._fieldMiddleware(ctx, obj, next)
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *types.NullableJSON) graphql.Marshaler {
+			return ec.marshalONullableJSON2ᚖgithubᚗcomᚋgeniusrabbitᚋblazeᚑapiᚋserverᚋgraphqlᚋtypesᚐNullableJSON(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HistoryAction_changes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("HistoryAction", field, false, false, errors.New("field of type NullableJSON does not have child fields"))
 }
 
@@ -20119,6 +20163,11 @@ func (ec *executionContext) _HistoryAction(ctx context.Context, sel ast.Selectio
 		case "data":
 			out.Values[i] = ec._HistoryAction_data(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "changes":
+			out.Values[i] = ec._HistoryAction_changes(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "actionAt":

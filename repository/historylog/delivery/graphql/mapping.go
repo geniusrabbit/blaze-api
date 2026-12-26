@@ -28,8 +28,17 @@ func FromHistoryAction(action *historylogModels.HistoryAction) *gqlmodels.Histor
 		ObjectType: action.ObjectType,
 		Data:       *types.MustNullableJSONFrom(&action.Data),
 
+		Changes: changesJSON(action),
+
 		ActionAt: action.ActionAt,
 	}
+}
+
+func changesJSON(action *historylogModels.HistoryAction) *types.NullableJSON {
+	if action.ChangesMap() == nil {
+		return nil
+	}
+	return types.MustNullableJSONFrom(&action.Changes)
 }
 
 // FromHistoryActionModelList converts a slice of historylogModels.HistoryAction to a slice of gqlmodels.HistoryAction.
@@ -45,6 +54,7 @@ func HistoryActionFilter(filter *gqlmodels.HistoryActionListFilter) *historylog.
 	return &historylog.Filter{
 		ID:          filter.ID,
 		RequestID:   filter.RequestID,
+		Name:        filter.Name,
 		UserID:      filter.UserID,
 		AccountID:   filter.AccountID,
 		ObjectID:    filter.ObjectID,

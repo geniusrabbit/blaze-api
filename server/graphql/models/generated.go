@@ -230,17 +230,21 @@ type DirectAccessTokenPayload struct {
 
 // HistoryAction is the model for history actions.
 type HistoryAction struct {
-	ID         uuid.UUID          `json:"ID"`
-	RequestID  string             `json:"RequestID"`
-	Name       string             `json:"name"`
-	Message    string             `json:"message"`
-	UserID     uint64             `json:"userID"`
-	AccountID  uint64             `json:"accountID"`
-	ObjectType string             `json:"objectType"`
-	ObjectID   uint64             `json:"objectID"`
-	ObjectIDs  string             `json:"objectIDs"`
-	Data       types.NullableJSON `json:"data"`
-	ActionAt   time.Time          `json:"actionAt"`
+	ID         uuid.UUID `json:"ID"`
+	RequestID  string    `json:"RequestID"`
+	Name       string    `json:"name"`
+	Message    string    `json:"message"`
+	UserID     uint64    `json:"userID"`
+	AccountID  uint64    `json:"accountID"`
+	ObjectType string    `json:"objectType"`
+	ObjectID   uint64    `json:"objectID"`
+	ObjectIDs  string    `json:"objectIDs"`
+	// State of the object: after a create or an update, before a delete
+	Data types.NullableJSON `json:"data"`
+	// Columns modified by an update: {"column": {"old": ..., "new": ...}}.
+	// Sensitive columns have "redacted": true and no values
+	Changes  *types.NullableJSON `json:"changes,omitempty"`
+	ActionAt time.Time           `json:"actionAt"`
 }
 
 type HistoryActionListFilter struct {

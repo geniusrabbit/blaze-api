@@ -14,7 +14,17 @@ type HistoryAction {
   objectType: String!
   objectID: ID64!
   objectIDs: String!
+
+  """
+  State of the object: after a create or an update, before a delete
+  """
   data: NullableJSON!
+
+  """
+  Columns modified by an update: {"column": {"old": ..., "new": ...}}.
+  Sensitive columns have "redacted": true and no values
+  """
+  changes: NullableJSON
 
   actionAt: Time!
 }
